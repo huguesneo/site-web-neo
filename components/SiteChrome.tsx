@@ -36,6 +36,10 @@ import PromoPopup from '@/components/PromoPopup';
  * Masqué aussi sur /rencontre-gratuite : page de pub Meta, sans navigation
  * ni chatbot, ni bannière cookies.
  *
+ * Masqué aussi sur /rdv/[code] : page de confirmation de la rencontre
+ * découverte ouverte depuis un SMS, avec son propre en-tête, sans chatbot ni
+ * bannière cookies.
+ *
  * Masqué aussi sur les pages partenaires (/elody) : trafic Instagram, avec leur
  * propre layout (app/(landing)/layout.tsx) : logo seul et pied de page minimal.
  */
@@ -49,6 +53,7 @@ export default function SiteChrome({ children }: { children: React.ReactNode }) 
     pathname?.startsWith('/continuite/naturo') ||
     pathname?.startsWith('/evaluation-reprise') ||
     pathname?.startsWith('/rencontre-gratuite') ||
+    pathname?.startsWith('/rdv/') ||
     pathname === '/elody';
 
   if (isFullScreen) return <>{children}</>;
