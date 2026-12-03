@@ -3,4 +3,5 @@ Allow: /
 Disallow: /admin/
 Disallow: /elody
 Disallow: /quiz-omega3
+Disallow: /rdv/
 Sitemap: https://www.neoperformance.ca/sitemap.xml
