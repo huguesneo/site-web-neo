@@ -1,6 +1,7 @@
 'use client';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Flame, Leaf, Activity, Star, ShieldCheck, Clock, HeartHandshake, X, Check, Search, ClipboardList } from 'lucide-react';
+import { reponsesLisibles } from '@/lib/quizReponses';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 type StepId =
@@ -408,6 +409,12 @@ const Quiz: React.FC = () => {
           q_livres: answers.livres || '',
           score_efficacite: metrics.effScore + '%',
           pire_blocage: profile.name,
+          // Pour NeoHub : texte exact des questions et réponses, et les 4 scores
+          reponses: reponsesLisibles(answers),
+          scores: {
+            efficacite: metrics.effScore, cortisol: metrics.cortisol,
+            digestion: metrics.digestion, hormones: metrics.hormones,
+          },
         }),
       });
     } finally {
