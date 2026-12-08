@@ -3,6 +3,7 @@ import { client } from '@/sanity/lib/client';
 import { postSlugsQuery } from '@/sanity/lib/queries';
 import { getShopProducts } from '@/services/products';
 import { NEO_ACCOMPANIMENT_CATEGORY } from '@/constants';
+import { postesOuverts } from '@/lib/carrieres';
 
 export const revalidate = 3600;
 
@@ -99,6 +100,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'weekly',
       priority: 0.9,
     },
+    {
+      url: `${baseUrl}/carrieres`,
+      lastModified: new Date(),
+      changeFrequency: 'weekly',
+      priority: 0.5,
+    },
+    ...postesOuverts().map((p) => ({
+      url: `${baseUrl}/carrieres/${p.slug}`,
+      lastModified: new Date(),
+      changeFrequency: 'weekly' as const,
+      priority: 0.5,
+    })),
     {
       url: `${baseUrl}/politique-de-confidentialite`,
       lastModified: new Date(),
