@@ -9,7 +9,8 @@ import PartenaireLanding, { type PartenaireConfig } from '@/components/partenair
 const ELODY_CONFIG: PartenaireConfig = {
   prenom: 'Elody',
   photo: '/partenaires/elody/elody.jpg',
-  citation: 'Ce programme a changé ma vie. Il pourrait changer la tienne aussi.',
+  citation:
+    "Derrière chaque objectif sportif, il y a un corps dont il faut prendre soin. Avec NEO, j’apprends à mieux le comprendre pour aller encore plus loin.",
   instagram: '@_elodypetit',
   // Calendrier de la VSL. `calendrier_decouverte=elody` est le marqueur fiable
   // d'attribution dans GHL; les UTM sont un second marqueur. La redirection

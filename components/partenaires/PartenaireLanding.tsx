@@ -217,7 +217,12 @@ export default function PartenaireLanding({ config }: { config: PartenaireConfig
               aria-hidden="true"
             />
             <figcaption className="absolute inset-x-0 bottom-0 p-5 text-white sm:p-7">
-              <blockquote className="m-0 text-[21px] leading-[1.28] font-semibold tracking-[-.01em] text-balance sm:text-[26px]">
+              <blockquote
+                className={`m-0 leading-[1.28] font-semibold tracking-[-.01em] text-balance ${
+                  // Citation longue : texte plus petit pour ne pas couvrir le visage sur mobile.
+                  citation.length > 90 ? 'text-[17px] sm:text-[22px]' : 'text-[21px] sm:text-[26px]'
+                }`}
+              >
                 {guillemets(citation)}
               </blockquote>
               <p className="mt-3 flex items-center gap-2.5 text-[15px] font-semibold text-white/90">
