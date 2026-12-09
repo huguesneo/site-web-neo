@@ -782,7 +782,6 @@ export default function ProtocoleNeo({ promoActive }: { promoActive: boolean }) 
                   </div>
                   <h3 className="mt-4 font-extrabold text-dark-900">{m.name}</h3>
                   <p className="text-sm font-semibold text-neo-600">{m.role}</p>
-                  <p className="mt-1 text-xs text-gray-500">{m.specialty}</p>
                   {m.accreditation && (
                     <p className="mt-2 inline-block rounded-full bg-neo-50 px-3 py-1 text-[11px] font-bold tracking-wide text-neo-700">
                       {m.accreditation}
