@@ -84,7 +84,7 @@ const REDIRECTS: Record<string, string> = {
   '/est-ce-que-tu-fais-partie-des-gens-qui-se-mettent-beaucoup-trop-de-pression':
     '/blog/cortisol-viral-tiktok-mal-mesure',
   '/adrenal-complex-c-biofizz-larme-secrete-contre-le-stress-et-pour-optimiser-ta-composition-corporelle':
-    '/blog/cortisol-detox-4-mythes-rythme-circadien',
+    '/boutique/adrenalcomplex',
   '/la-fameuse-detox': '/blog/cortisol-detox-4-mythes-rythme-circadien',
   '/8-strategies-efficaces-pour-vaincre-linsomnie': '/blog/cortisol-detox-4-mythes-rythme-circadien',
   '/le-miracle-morning-va-changer-ta-vie': '/blog/cortisol-detox-4-mythes-rythme-circadien',
@@ -131,12 +131,12 @@ const REDIRECTS: Record<string, string> = {
   '/la-recette-de-lete-pour-ton-cafe-glace': '/blog',
   '/recette-de-smoothie-bowl-facile-et-efficace-': '/blog',
   '/recette-de-carres-aux-chocolats-style-mid-day-square-': '/blog',
-  '/cest-quoi-la-methode-neo-et-pourquoi-cest-la-meilleure-au-qc-': '/blog',
+  '/cest-quoi-la-methode-neo-et-pourquoi-cest-la-meilleure-au-qc-': '/approche',
   '/morue-au-citron-et-beurre-de-ghee-maison-avec-salade-de-concombre-et-fenouil-': '/blog',
   '/recette-de-cappuccino-glace-version-sante': '/blog',
   '/vitamine-d-magnesium-une-synergie-gagnante': '/blog',
   '/podcast-moi-je-ne-veux-pas-arreter-de-vivre-vraiment': '/blog',
-  '/podcast-cest-quoi-la-methode-neo': '/blog',
+  '/podcast-cest-quoi-la-methode-neo': '/approche',
   '/comment-faire-un-flush-de-vitamine-c': '/blog',
   '/delicieuses-bouchees-de-dattes-au-chocolat-et-beurre-darachide': '/blog',
 };
