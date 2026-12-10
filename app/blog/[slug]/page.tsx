@@ -14,6 +14,7 @@ import { formatDateFR, estimateReadTime } from '@/sanity/lib/utils';
 import { extractFaqFromBody, buildFaqJsonLd } from '@/sanity/lib/faq';
 import { extractMetaDescription } from '@/sanity/lib/meta';
 import { DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { pageAuteur } from '@/data/naturopathes';
 
 export const revalidate = 60;
 
@@ -29,6 +30,7 @@ interface PostData {
   category?: string;
   author?: {
     name: string;
+    slug?: string;
     role?: string;
     image?: Parameters<typeof urlForImage>[0];
     bio?: string;
@@ -113,6 +115,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   const faqJsonLd = buildFaqJsonLd(extractFaqFromBody(post.body));
   const metaDescription = extractMetaDescription(post.body, post.excerpt);
   const related = pickRelated(post);
+  const lienAuteur = pageAuteur(post.author?.slug);
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -121,7 +124,11 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
     description: metaDescription,
     image: image ? [image] : undefined,
     datePublished: post.publishedAt,
-    author: { '@type': 'Person', name: post.author?.name },
+    author: {
+      '@type': 'Person',
+      name: post.author?.name,
+      ...(lienAuteur ? { url: `https://www.neoperformance.ca${lienAuteur}` } : {}),
+    },
     publisher: { '@type': 'Organization', name: 'NEO Performance' },
     mainEntityOfPage: `https://www.neoperformance.ca/blog/${post.slug}`,
   };
@@ -155,7 +162,15 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
               <img src={authorImage} alt={post.author?.name || ''} className="w-12 h-12 rounded-full object-cover shadow-sm" loading="lazy" />
             )}
             <div>
-              <p className="font-bold text-gray-900 text-sm">{post.author?.name}</p>
+              <p className="font-bold text-gray-900 text-sm">
+                {lienAuteur ? (
+                  <Link href={lienAuteur} rel="author" className="hover:text-neo hover:underline transition-colors">
+                    {post.author?.name}
+                  </Link>
+                ) : (
+                  post.author?.name
+                )}
+              </p>
               {post.author?.role && <p className="text-xs text-gray-500">{post.author.role}</p>}
             </div>
           </div>

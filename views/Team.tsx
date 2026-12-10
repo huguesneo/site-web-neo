@@ -5,6 +5,7 @@ import TeamCard from '../components/TeamCard';
 import Button from '../components/Button';
 import { Stagger, StaggerItem } from '../components/Reveal';
 import { TEAM_MEMBERS } from '../constants';
+import { pageMembre } from '../data/naturopathes';
 import { TeamMember } from '../types';
 import { X, Check } from 'lucide-react';
 
@@ -29,6 +30,7 @@ const Team: React.FC = () => {
               <TeamCard
                 member={member}
                 onClick={setSelectedMember}
+                href={pageMembre(member.id)}
               />
             </StaggerItem>
           ))}

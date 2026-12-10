@@ -29,7 +29,7 @@ export const postQuery = groq`
     mainImage,
     body,
     "category": category->title,
-    "author": author->{name, role, image, bio},
+    "author": author->{name, role, image, bio, "slug": slug.current},
     // Liens internes « Pour aller plus loin » : les articles choisis dans
     // Sanity d'abord, puis la même catégorie, puis les plus récents.
     "related": relatedPosts[]->{ ${relatedCard} },

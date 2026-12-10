@@ -1,19 +1,20 @@
 'use client';
 import React from 'react';
+import Link from 'next/link';
 import { TeamMember } from '../types';
 import { Plus, ArrowUpRight } from 'lucide-react';
 
 interface TeamCardProps {
   member: TeamMember;
   onClick: (member: TeamMember) => void;
+  /** Page individuelle (/equipe/[slug]) : la carte devient un lien au lieu d'ouvrir la fenêtre. */
+  href?: string;
 }
 
-const TeamCard: React.FC<TeamCardProps> = ({ member, onClick }) => {
-  return (
-    <div 
-      onClick={() => onClick(member)}
-      className="group relative bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-2xl transition-all duration-500 cursor-pointer border border-gray-100"
-    >
+const TeamCard: React.FC<TeamCardProps> = ({ member, onClick, href }) => {
+  const className = "group relative block h-full bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-2xl transition-all duration-500 cursor-pointer border border-gray-100";
+  const contenu = (
+    <>
       <div className="aspect-[3/4] overflow-hidden relative">
         <img 
           src={member.image} 
@@ -45,6 +46,16 @@ const TeamCard: React.FC<TeamCardProps> = ({ member, onClick }) => {
           </p>
         )}
       </div>
+    </>
+  );
+
+  return href ? (
+    <Link href={href} className={className}>
+      {contenu}
+    </Link>
+  ) : (
+    <div onClick={() => onClick(member)} className={className}>
+      {contenu}
     </div>
   );
 };
