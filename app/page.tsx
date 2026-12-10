@@ -1,21 +1,12 @@
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Home from '@/views/Home';
 
-export const metadata: Metadata = {
-  title: 'Naturopathe en ligne & à Brossard | Optimisation Métabolique | NEO Performance',
-  description: 'Naturopathe en ligne et à Brossard. Consultations virtuelles partout au Québec : perte de poids, cortisol, hormones, digestion. Optimisation métabolique durable.',
-  alternates: {
-    canonical: 'https://www.neoperformance.ca/',
-  },
-  openGraph: {
-    title: 'Naturopathe en ligne & à Brossard | Optimisation Métabolique | NEO Performance',
-    description: 'Naturopathe en ligne et à Brossard. Consultations virtuelles partout au Québec : perte de poids, cortisol, hormones, digestion. Optimisation métabolique durable.',
-    url: 'https://www.neoperformance.ca/',
-    siteName: 'NEO Performance',
-    locale: 'fr_CA',
-    type: 'website',
-  },
-};
+export const metadata: Metadata = pageMetadata({
+  title: 'Naturopathe à Brossard et en ligne | NEO Performance',
+  description: 'Naturopathe à Brossard et en ligne partout au Québec. Perte de poids, cortisol, hormones et digestion : un accompagnement fondé sur ta biochimie.',
+  path: '/',
+});
 
 export default function Page() {
   return <Home />;

@@ -1,21 +1,12 @@
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Team from '@/views/Team';
 
-export const metadata: Metadata = {
-  title: 'Naturopathes en ligne & à Brossard, Québec',
-  description: 'Rencontrez nos naturopathes et spécialistes en santé intégrative à Brossard. Une équipe d\'experts passionnés par l\'optimisation métabolique et hormonale.',
-  alternates: {
-    canonical: 'https://www.neoperformance.ca/equipe',
-  },
-  openGraph: {
-    title: 'Naturopathes en ligne & à Brossard, Québec | NEO Performance',
-    description: 'Rencontrez nos naturopathes et spécialistes en santé intégrative à Brossard. Une équipe d\'experts passionnés par l\'optimisation métabolique et hormonale.',
-    url: 'https://www.neoperformance.ca/equipe',
-    siteName: 'NEO Performance',
-    locale: 'fr_CA',
-    type: 'website',
-  },
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Naturopathes à Brossard : l'équipe NEO Performance",
+  description: "Rencontre l'équipe de naturopathes de NEO Performance à Brossard : métabolisme, hormones, digestion et perte de poids, en clinique ou en ligne.",
+  path: '/equipe',
+});
 
 export default function Page() {
   return <Team />;

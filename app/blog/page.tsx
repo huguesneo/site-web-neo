@@ -1,25 +1,16 @@
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Blog, { DisplayPost } from '@/views/Blog';
 import { client } from '@/sanity/lib/client';
 import { postsQuery } from '@/sanity/lib/queries';
 import { urlForImage } from '@/sanity/lib/image';
 import { formatDateFR } from '@/sanity/lib/utils';
 
-export const metadata: Metadata = {
-  title: 'Blogue Santé Métabolique & Naturopathie',
-  description: 'Articles scientifiques sur l\'optimisation métabolique, la santé hormonale, la digestion et le cortisol. Conseils pratiques de nos naturopathes experts.',
-  alternates: {
-    canonical: 'https://www.neoperformance.ca/blog',
-  },
-  openGraph: {
-    title: 'Blogue Santé Métabolique & Naturopathie | NEO Performance',
-    description: 'Articles scientifiques sur l\'optimisation métabolique, la santé hormonale, la digestion et le cortisol. Conseils pratiques de nos naturopathes experts.',
-    url: 'https://www.neoperformance.ca/blog',
-    siteName: 'NEO Performance',
-    locale: 'fr_CA',
-    type: 'website',
-  },
-};
+export const metadata: Metadata = pageMetadata({
+  title: 'Perte de poids et hormones : le blogue NEO Performance',
+  description: 'Perte de poids, cortisol, hormones et digestion : des articles appuyés par la science, écrits par nos naturopathes de Brossard.',
+  path: '/blog',
+});
 
 const DEFAULT_IMAGE = 'https://images.unsplash.com/photo-1517836357463-d25dfeac3438?q=80&w=2670&auto=format&fit=crop';
 

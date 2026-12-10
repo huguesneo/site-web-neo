@@ -15,7 +15,7 @@ const Team: React.FC = () => {
     <>
       <div className="bg-gray-50 pt-32 pb-16">
         <div className="container mx-auto px-4 text-center">
-          <h1 className="text-4xl md:text-5xl font-bold text-gray-900 mb-6">Rencontre nos experts</h1>
+          <h1 className="text-4xl md:text-5xl font-bold text-gray-900 mb-6">Rencontre nos naturopathes à Brossard</h1>
           <p className="text-gray-600 max-w-2xl mx-auto text-lg">
             Une équipe multidisciplinaire unie par une mission commune : optimiser ta santé métabolique.
           </p>

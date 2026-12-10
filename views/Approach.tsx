@@ -183,7 +183,7 @@ const Approach: React.FC = () => {
             La science au service de votre corps
           </span>
           <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold mb-6 max-w-4xl mx-auto leading-tight">
-            Reprogramme ton métabolisme. Retrouve ta vitalité.
+            Perte de poids : on s'attaque à ce qui bloque ton métabolisme.
           </h1>
           <p className="text-xl text-gray-300 max-w-2xl mx-auto mb-8">
             Fatigue chronique, stress, digestion difficile, poids qui stagne... La plupart des approches gèrent ce que tu ressens. Chez NEO, on remonte à la source : cortisol, digestion, hormones. On ne travaille pas sur les signaux. On corrige ce qui les crée.

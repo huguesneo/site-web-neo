@@ -14,7 +14,7 @@ const Contact: React.FC = () => {
         <div className="absolute top-0 right-0 w-[600px] h-[600px] bg-neo/10 rounded-full blur-[120px] -translate-y-1/2 translate-x-1/3"></div>
         
         <div className="container mx-auto px-4 text-center relative z-10">
-          <h1 className="text-4xl md:text-6xl font-bold mb-6">Nous Joindre</h1>
+          <h1 className="text-4xl md:text-6xl font-bold mb-6">Nous joindre à la clinique de Brossard</h1>
           <p className="text-xl text-gray-300 max-w-2xl mx-auto">
             Une question sur nos services ou besoin d'informations ?<br/>Notre équipe est là pour te répondre.
           </p>
