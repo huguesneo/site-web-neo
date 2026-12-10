@@ -46,6 +46,10 @@ const REDIRECTS: Record<string, string> = {
   // Page réelle hébergée hors du site Next.js, sur le funnel GoHighLevel.
   '/atelier-gratuit': 'https://go.neoperformance.ca/atelier-gratuit',
   '/quiz-metabolisme': '/quiz',
+  // Journée porte ouverte du 23 octobre 2026 terminée : la page publique
+  // renvoie vers la rencontre découverte. Les sous-pages (/reserver,
+  // /confirmation) restent en noindex pour les liens déjà envoyés.
+  '/porte-ouverte': '/consultation',
 
   // ── Anciens articles WordPress à la racine, confirmés dans Search Console
   //    (impressions/clics réels). 301 vers l'article équivalent du nouveau
