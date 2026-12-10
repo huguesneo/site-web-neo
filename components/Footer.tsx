@@ -5,11 +5,19 @@ import Image from 'next/image';
 import { LOGO_URL, NAV_LINKS } from '../constants';
 import { MapPin, Phone, Mail, Instagram, Facebook } from 'lucide-react';
 
+const FOOTER_SERVICES = [
+  { label: 'Programme de 15 semaines', path: '/programme' },
+  { label: 'Naturopathe à Brossard', path: '/naturopathe-brossard' },
+  { label: 'Naturopathe Rive-Sud', path: '/naturopathe-rive-sud' },
+  { label: 'Naturopathe pour Montréal', path: '/naturopathe-montreal' },
+  { label: 'Naturopathe en ligne', path: '/naturopathe-en-ligne' },
+];
+
 const Footer: React.FC = () => {
   return (
     <footer className="bg-gray-900 text-white pt-20 pb-10">
       <div className="container mx-auto px-4 md:px-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 mb-16">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-12 mb-16">
 
           {/* Brand */}
           <div className="space-y-6">
@@ -43,6 +51,20 @@ const Footer: React.FC = () => {
                   Consultation Gratuite
                 </Link>
               </li>
+            </ul>
+          </div>
+
+          {/* Services : pages programme et naturopathe par région */}
+          <div>
+            <h3 className="text-lg font-bold mb-6">Nos services</h3>
+            <ul className="space-y-4">
+              {FOOTER_SERVICES.map((link) => (
+                <li key={link.path}>
+                  <Link href={link.path} className="text-gray-400 hover:text-neo transition-colors text-sm">
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </div>
 

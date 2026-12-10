@@ -4,6 +4,7 @@ import { postSlugsQuery } from '@/sanity/lib/queries';
 import { getShopProducts } from '@/services/products';
 import { NEO_ACCOMPANIMENT_CATEGORY } from '@/constants';
 import { postesOuverts } from '@/lib/carrieres';
+import { PAGES_SEO } from '@/data/pagesSeo';
 
 export const revalidate = 3600;
 
@@ -58,6 +59,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'weekly',
       priority: 0.9,
     },
+    ...PAGES_SEO.map((p) => ({
+      url: `${baseUrl}${p.path}`,
+      lastModified: new Date(),
+      changeFrequency: 'monthly' as const,
+      priority: p.path === '/programme' ? 0.9 : 0.8,
+    })),
     {
       url: `${baseUrl}/equipe`,
       lastModified: new Date(),
