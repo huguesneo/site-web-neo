@@ -52,7 +52,7 @@ const Home: React.FC = () => {
 
             {/* Main Title */}
             <h1 className="opacity-0 animate-fade-in-up [animation-delay:400ms] text-5xl md:text-6xl lg:text-7xl font-bold text-gray-900 leading-[1.1] mb-6 font-sans tracking-tight">
-              Ton corps envoie des signaux. <span className="text-transparent bg-clip-text bg-gradient-to-r from-neo to-neo-600">Tu mérites enfin quelqu'un qui les comprend.</span>
+              Ton corps envoie des signaux. <span className="text-transparent bg-clip-text bg-gradient-to-r from-neo to-neo-600">Nos naturopathes à Brossard savent les lire.</span>
             </h1>
             
             {/* Subtitle */}

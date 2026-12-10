@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
-import { ArrowLeft, Clock, Calendar } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Clock, Calendar } from 'lucide-react';
 import Section from '@/components/Section';
 import Button from '@/components/Button';
 import PortableBody from '@/components/PortableBody';
@@ -13,6 +13,7 @@ import { urlForImage } from '@/sanity/lib/image';
 import { formatDateFR, estimateReadTime } from '@/sanity/lib/utils';
 import { extractFaqFromBody, buildFaqJsonLd } from '@/sanity/lib/faq';
 import { extractMetaDescription } from '@/sanity/lib/meta';
+import { DEFAULT_OG_IMAGE } from '@/lib/seo';
 
 export const revalidate = 60;
 
@@ -32,6 +33,31 @@ interface PostData {
     image?: Parameters<typeof urlForImage>[0];
     bio?: string;
   };
+  related?: RelatedPost[] | null;
+  sameCategory?: RelatedPost[];
+  recent?: RelatedPost[];
+}
+
+interface RelatedPost {
+  _id: string;
+  title: string;
+  slug: string;
+  excerpt?: string;
+  mainImage?: Parameters<typeof urlForImage>[0];
+  category?: string;
+}
+
+/** Deux articles liés : choix manuel dans Sanity, puis même catégorie, puis récents. */
+function pickRelated(post: PostData): RelatedPost[] {
+  const seen = new Set<string>();
+  const out: RelatedPost[] = [];
+  for (const p of [...(post.related ?? []), ...(post.sameCategory ?? []), ...(post.recent ?? [])]) {
+    if (!p?.slug || p._id === post._id || seen.has(p._id)) continue;
+    seen.add(p._id);
+    out.push(p);
+    if (out.length === 2) break;
+  }
+  return out;
 }
 
 export async function generateStaticParams() {
@@ -46,11 +72,13 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
   // OG : on force le JPEG — certains crawlers sociaux gèrent mal AVIF/WebP.
   const image = post.mainImage ? urlForImage(post.mainImage).width(1200).height(630).fit('crop').format('jpg').url() : undefined;
+  // Le titre SEO (60 caractères max) est utilisé tel quel, sans le suffixe
+  // « | NEO Performance » du gabarit, pour ne pas dépasser la limite.
   const title = post.seoTitle || post.title;
   const description = extractMetaDescription(post.body, post.excerpt);
 
   return {
-    title,
+    title: post.seoTitle ? { absolute: post.seoTitle } : post.title,
     description,
     alternates: { canonical: `https://www.neoperformance.ca/blog/${post.slug}` },
     openGraph: {
@@ -60,7 +88,13 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       type: 'article',
       locale: 'fr_CA',
       publishedTime: post.publishedAt,
-      images: image ? [{ url: image, width: 1200, height: 630 }] : undefined,
+      images: [image ? { url: image, width: 1200, height: 630 } : DEFAULT_OG_IMAGE],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: [image ?? DEFAULT_OG_IMAGE.url],
     },
   };
 }
@@ -78,6 +112,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   const readTime = estimateReadTime(post.body);
   const faqJsonLd = buildFaqJsonLd(extractFaqFromBody(post.body));
   const metaDescription = extractMetaDescription(post.body, post.excerpt);
+  const related = pickRelated(post);
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -165,14 +200,44 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
         </div>
       </div>
 
+      {/* Liens internes : 2 articles liés + l'approche NEO */}
+      <nav aria-labelledby="pour-aller-plus-loin" className="container mx-auto px-4 max-w-3xl mt-16">
+        <h2 id="pour-aller-plus-loin" className="text-2xl font-bold text-gray-900 mb-6">Pour aller plus loin</h2>
+        {related.length > 0 && (
+          <ul className="grid sm:grid-cols-2 gap-4 mb-6">
+            {related.map((r) => (
+              <li key={r._id}>
+                <Link
+                  href={`/blog/${r.slug}`}
+                  className="group block h-full rounded-2xl border border-gray-100 p-5 hover:border-neo/40 hover:shadow-md transition-all"
+                >
+                  {r.category && (
+                    <span className="text-neo text-xs font-bold uppercase tracking-wider">{r.category}</span>
+                  )}
+                  <span className="mt-2 block font-bold text-gray-900 leading-snug group-hover:text-neo transition-colors">
+                    {r.title}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="text-gray-600">
+          Tu veux comprendre comment on travaille le cortisol, la digestion et les hormones ensemble ?{' '}
+          <Link href="/approche" className="inline-flex items-center gap-1 font-semibold text-neo hover:underline">
+            Découvre l'approche NEO <ArrowRight size={16} />
+          </Link>
+        </p>
+      </nav>
+
       {/* CTA */}
       <Section background="light" className="mt-20">
         <div className="text-center max-w-2xl mx-auto">
           <h2 className="text-3xl font-bold mb-4">Besoin d'aller plus loin ?</h2>
           <p className="text-gray-600 mb-8">
-            Cet article vous a parlé ? Discutons de votre situation personnelle lors d'une consultation gratuite de 45 minutes.
+            Cet article t'a parlé ? Faisons le point sur ta situation lors d'une rencontre découverte gratuite de 45 minutes.
           </p>
-          <Button to="/consultation" variant="primary">Réserver ma consultation</Button>
+          <Button to="/consultation" variant="primary">Réserver ma rencontre découverte</Button>
         </div>
       </Section>
     </article>

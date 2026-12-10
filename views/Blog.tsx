@@ -28,7 +28,7 @@ const Blog: React.FC<{ posts: DisplayPost[] }> = ({ posts }) => {
       <div className="bg-gray-50 pt-32 pb-20 text-center">
         <div className="container mx-auto px-4">
           <span className="text-neo font-bold uppercase tracking-wider text-sm mb-2 block animate-fade-in-up">Le Journal NEO</span>
-          <h1 className="text-4xl md:text-6xl font-bold text-gray-900 mb-6 animate-fade-in-up [animation-delay:100ms]">Comprendre son corps</h1>
+          <h1 className="text-4xl md:text-6xl font-bold text-gray-900 mb-6 animate-fade-in-up [animation-delay:100ms]">Le blogue de nos naturopathes</h1>
           <p className="text-xl text-gray-600 max-w-2xl mx-auto animate-fade-in-up [animation-delay:200ms]">
             Articles scientifiques et conseils pratiques pour optimiser votre métabolisme et votre santé hormonale.
           </p>

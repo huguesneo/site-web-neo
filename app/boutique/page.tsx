@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { DEFAULT_OG_IMAGE } from '@/lib/seo';
 import Shop from '@/views/Shop';
 import { getShopProducts } from '@/services/products';
 
@@ -19,6 +20,7 @@ export const metadata: Metadata = {
     siteName: 'NEO Performance',
     locale: 'fr_CA',
     type: 'website',
+    images: [DEFAULT_OG_IMAGE],
   },
 };
 

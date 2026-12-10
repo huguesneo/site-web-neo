@@ -46,6 +46,10 @@ const REDIRECTS: Record<string, string> = {
   // Page réelle hébergée hors du site Next.js, sur le funnel GoHighLevel.
   '/atelier-gratuit': 'https://go.neoperformance.ca/atelier-gratuit',
   '/quiz-metabolisme': '/quiz',
+  // Journée porte ouverte du 23 octobre 2026 terminée : la page publique
+  // renvoie vers la rencontre découverte. Les sous-pages (/reserver,
+  // /confirmation) restent en noindex pour les liens déjà envoyés.
+  '/porte-ouverte': '/consultation',
 
   // ── Anciens articles WordPress à la racine, confirmés dans Search Console
   //    (impressions/clics réels). 301 vers l'article équivalent du nouveau
@@ -64,6 +68,77 @@ const REDIRECTS: Record<string, string> = {
   '/fraicheur-estivale-sans-sucre-ajoute-decouvrez-des-mocktails-savoureux-et-sains-pour-lete':
     '/blog/mocktails-cortisol-ete-sans-alcool',
   '/mocktail-mojito-festif-sans-sucre': '/blog/mocktails-cortisol-ete-sans-alcool',
+
+  // ── Les 51 autres articles de l'ancien post-sitemap WordPress
+  //    (wp.neoperformance.ca/post-sitemap.xml) qui tombaient en 404 sur www.
+  //    Clé = slug sans aucun caractère non-ASCII (emojis retirés, voir
+  //    normalizeForLookup). Article du blogue le plus proche par sujet ;
+  //    sinon /blog (recettes et sujets sans équivalent). ──
+  // Cortisol et stress
+  '/pourquoi-tu-nes-pas-capable-de-perdre-du-poids-avec-ton-stress-':
+    '/blog/cortisol-belly-mecanisme-graisse-abdominale',
+  '/le-stress-tempeche-datteindre-tes-objectifs-de-remise-en-forme-voici-des-astuces-pour-taider-a-diminuer-ton-stress':
+    '/blog/cortisol-belly-mecanisme-graisse-abdominale',
+  '/limpact-du-stress-sur-la-composition-corporelle-comprendre-et-agir':
+    '/blog/cortisol-belly-mecanisme-graisse-abdominale',
+  '/est-ce-que-tu-fais-partie-des-gens-qui-se-mettent-beaucoup-trop-de-pression':
+    '/blog/cortisol-viral-tiktok-mal-mesure',
+  '/adrenal-complex-c-biofizz-larme-secrete-contre-le-stress-et-pour-optimiser-ta-composition-corporelle':
+    '/boutique/adrenalcomplex',
+  '/la-fameuse-detox': '/blog/cortisol-detox-4-mythes-rythme-circadien',
+  '/8-strategies-efficaces-pour-vaincre-linsomnie': '/blog/cortisol-detox-4-mythes-rythme-circadien',
+  '/le-miracle-morning-va-changer-ta-vie': '/blog/cortisol-detox-4-mythes-rythme-circadien',
+  '/comment-arreter-la-cafeine-et-pourquoi': '/blog/cortisol-detox-4-mythes-rythme-circadien',
+  // Glycémie, insuline, appétit
+  '/les-glucides-cest-bon-ou-mauvais':
+    '/blog/la-resistance-a-linsuline-silencieuse-comment-la-reconnaitre-et-linverser-sans-regime',
+  '/podcast-comment-se-debarrasser-de-la-resistance-a-linsuline':
+    '/blog/la-resistance-a-linsuline-silencieuse-comment-la-reconnaitre-et-linverser-sans-regime',
+  '/voici-comment-arreter-detre-fatigue':
+    '/blog/la-resistance-a-linsuline-silencieuse-comment-la-reconnaitre-et-linverser-sans-regime',
+  '/voici-comment-arreter-tes-rages-de-sucre': '/blog/ozempic-naturel-stimuler-glp-1-sans-injection',
+  // Métabolisme, composition corporelle, alimentation
+  '/voici-6-raisons-pourquoi-ta-composition-corporelle-ne-sameliore-pas': '/blog/blocage-metabolique',
+  '/comment-ameliorer-sa-composition-meme-en-confinement': '/blog/blocage-metabolique',
+  '/quel-type-de-regime-est-le-meilleur-pour-vous-2': '/blog/blocage-metabolique',
+  '/le-jeune-intermittent-une-recette-miracle': '/blog/perimenopause-prise-de-poids-5-mythes',
+  '/parlons-du-jeune-intermittent-et-ses-mythes': '/blog/perimenopause-prise-de-poids-5-mythes',
+  '/comment-faire-le-jeune-intermittent': '/blog/perimenopause-prise-de-poids-5-mythes',
+  '/6-secrets-pour-eliminer-la-cellulite': '/blog/gonflement-ete-retention-eau-pas-graisse',
+  // Hormones et entraînement
+  '/perdre-du-poids-en-optimisant-vos-hormones': '/blog/perimenopause-ventre-cortisol-prise-de-poids',
+  '/voici-8-erreurs-avec-lentrainement-a-la-maison': '/blog/marche-en-intervalles-hormones-femme-40-ans',
+  // Digestion et inflammation
+  '/regle-ton-probleme-de-ballonnement-pour-de-bon': '/blog/ton-microbiome-poids-science',
+  '/sante-de-la-peau-et-tes-intestins': '/blog/ton-microbiome-poids-science',
+  '/les-7-raisons-pour-prendre-un-supplement-domega-3': '/blog/inflammaging-silencieuse',
+  // Boissons
+  '/des-recettes-de-drink-pour-les-fetes': '/blog/mocktails-cortisol-ete-sans-alcool',
+  '/quoi-faire-apres-une-consommation-excessive-dalcool': '/blog/mocktails-cortisol-ete-sans-alcool',
+  '/ginger-shot': '/blog/mocktails-cortisol-ete-sans-alcool',
+  // Sans équivalent dans le blogue actuel : recettes, podcasts, sujets saisonniers
+  '/recette-de-courge-spaghetti-hyper-simple': '/blog',
+  '/une-crepe-proteine-aux-reeses-': '/blog',
+  '/recette-de-pizza-vegan-en-20-minutes': '/blog',
+  '/recette-de-ramen-sans-glucides': '/blog',
+  '/recette-de-hamburger-100-bon-et-100-sante': '/blog',
+  '/leau-citronnee': '/blog',
+  '/lhuile-de-cbd-bon-ou-pas': '/blog',
+  '/comment-reussir-son-temps-des-fetes': '/blog',
+  '/les-resolutions-pour-2021': '/blog',
+  '/la-meilleure-salade-fattouche-de-kale-et-de-grenade': '/blog',
+  '/la-meilleure-recette-dovernight-oat': '/blog',
+  '/la-recette-de-lete-pour-ton-cafe-glace': '/blog',
+  '/recette-de-smoothie-bowl-facile-et-efficace-': '/blog',
+  '/recette-de-carres-aux-chocolats-style-mid-day-square-': '/blog',
+  '/cest-quoi-la-methode-neo-et-pourquoi-cest-la-meilleure-au-qc-': '/approche',
+  '/morue-au-citron-et-beurre-de-ghee-maison-avec-salade-de-concombre-et-fenouil-': '/blog',
+  '/recette-de-cappuccino-glace-version-sante': '/blog',
+  '/vitamine-d-magnesium-une-synergie-gagnante': '/blog',
+  '/podcast-moi-je-ne-veux-pas-arreter-de-vivre-vraiment': '/blog',
+  '/podcast-cest-quoi-la-methode-neo': '/approche',
+  '/comment-faire-un-flush-de-vitamine-c': '/blog',
+  '/delicieuses-bouchees-de-dattes-au-chocolat-et-beurre-darachide': '/blog',
 };
 
 // Retrouve la clé de redirection d'un chemin. On tente trois formes, de la
@@ -74,7 +149,10 @@ const REDIRECTS: Record<string, string> = {
 //      anciens titres WordPress finissaient par un emoji (😰, 🤯, 🤷‍♀️…)
 //      dont les octets exacts (ZWJ, sélecteurs de variante) sont pénibles à
 //      reproduire ; on compare donc sur le slug ASCII de base.
-function normalizeForLookup(pathname: string): string | undefined {
+//   4. sa version décodée sans AUCUN caractère non-ASCII — certains titres
+//      avaient aussi des emojis au début (🥞🍫une-crepe-…) ou le caractère
+//      U+FFFC collé à la fin.
+export function normalizeForLookup(pathname: string): string | undefined {
   if (REDIRECTS[pathname]) return REDIRECTS[pathname];
 
   let decoded = pathname;
@@ -87,6 +165,9 @@ function normalizeForLookup(pathname: string): string | undefined {
 
   const asciiStripped = decoded.replace(/[^\x00-\x7F]+$/, '');
   if (asciiStripped !== decoded && REDIRECTS[asciiStripped]) return REDIRECTS[asciiStripped];
+
+  const asciiOnly = decoded.replace(/[^\x00-\x7F]+/g, '');
+  if (asciiOnly !== decoded && REDIRECTS[asciiOnly]) return REDIRECTS[asciiOnly];
 
   return undefined;
 }

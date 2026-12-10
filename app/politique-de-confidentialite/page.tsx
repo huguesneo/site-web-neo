@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { DEFAULT_OG_IMAGE } from '@/lib/seo';
 import Privacy from '@/views/Privacy';
 
 export const metadata: Metadata = {
@@ -14,6 +15,7 @@ export const metadata: Metadata = {
     siteName: 'NEO Performance',
     locale: 'fr_CA',
     type: 'website',
+    images: [DEFAULT_OG_IMAGE],
   },
 };
 

@@ -15,6 +15,8 @@ export const postsQuery = groq`
   }
 `;
 
+const relatedCard = `_id, title, "slug": slug.current, excerpt, mainImage, "category": category->title`;
+
 // Un article complet par slug (page /blog/[slug])
 export const postQuery = groq`
   *[_type == "post" && slug.current == $slug][0] {
@@ -27,7 +29,12 @@ export const postQuery = groq`
     mainImage,
     body,
     "category": category->title,
-    "author": author->{name, role, image, bio}
+    "author": author->{name, role, image, bio},
+    // Liens internes « Pour aller plus loin » : les articles choisis dans
+    // Sanity d'abord, puis la même catégorie, puis les plus récents.
+    "related": relatedPosts[]->{ ${relatedCard} },
+    "sameCategory": *[_type == "post" && defined(slug.current) && !(_id in path("drafts.**")) && _id != ^._id && category._ref == ^.category._ref] | order(publishedAt desc)[0...2]{ ${relatedCard} },
+    "recent": *[_type == "post" && defined(slug.current) && !(_id in path("drafts.**")) && _id != ^._id] | order(publishedAt desc)[0...3]{ ${relatedCard} }
   }
 `;
 

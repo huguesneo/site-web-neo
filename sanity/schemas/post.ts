@@ -105,7 +105,17 @@ export const post = defineType({
       name: 'seoTitle',
       title: 'Titre SEO (optionnel)',
       type: 'string',
-      description: 'Si vide, le titre de l’article est utilisé. Idéalement 50-60 caractères.',
+      description: 'Si vide, le titre de l’article est utilisé. 60 caractères maximum, mot-clé au début.',
+      validation: (rule) => rule.max(60).warning('Google coupe les titres au-delà de 60 caractères.'),
+    }),
+    defineField({
+      name: 'relatedPosts',
+      title: 'Articles liés',
+      type: 'array',
+      of: [{ type: 'reference', to: [{ type: 'post' }] }],
+      description:
+        'Deux articles affichés sous « Pour aller plus loin ». Si vide, le site choisit des articles de la même catégorie.',
+      validation: (rule) => rule.max(2).unique(),
     }),
   ],
   preview: {
