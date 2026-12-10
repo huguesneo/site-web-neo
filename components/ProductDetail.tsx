@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { GHLProduct, ProductVariation } from '../data/ghlProducts';
 import { useCart } from '../contexts/CartContext';
 import { useClientStatus } from '../hooks/useClientStatus';
+import { altProduit } from '../lib/marques';
 import {
   prixClient, isClientDiscountEligible, GIFT_CARD_PRODUCT_ID,
   GIFT_CARD_MAX_CLIENT_DISCOUNT, giftCardClientDiscount, giftCardFaceValue,
@@ -20,7 +21,11 @@ const fmt = (n: number) => n.toFixed(2);
  * boutique (galerie, variantes, prix client −13 %, rabais carte-cadeau) mais sur
  * une vraie page indexable. L'ajout au panier réutilise le CartContext partagé.
  */
-const ProductDetail: React.FC<{ product: GHLProduct }> = ({ product: p }) => {
+const ProductDetail: React.FC<{
+  product: GHLProduct;
+  /** Catégorie principale du produit, pour le fil d'Ariane. */
+  categorie?: { href: string; label: string };
+}> = ({ product: p, categorie }) => {
   const { addItem } = useCart();
   const { isClient } = useClientStatus();
 
@@ -49,6 +54,7 @@ const ProductDetail: React.FC<{ product: GHLProduct }> = ({ product: p }) => {
     new Set([p.image, ...p.images, ...variations.map((v) => v.image)].filter(Boolean))
   ) as string[];
   const mainImg = activeImage || p.image;
+  const alt = altProduit(p.name);
 
   const handleAdd = () => {
     if (needsChoice || soldOut) return;
@@ -66,6 +72,12 @@ const ProductDetail: React.FC<{ product: GHLProduct }> = ({ product: p }) => {
           <ChevronRight size={13} className="text-gray-300" />
           <li><Link href="/boutique" className="hover:text-neo transition-colors">Boutique</Link></li>
           <ChevronRight size={13} className="text-gray-300" />
+          {categorie && (
+            <>
+              <li><Link href={categorie.href} className="hover:text-neo transition-colors">{categorie.label}</Link></li>
+              <ChevronRight size={13} className="text-gray-300" />
+            </>
+          )}
           <li className="text-gray-700 truncate max-w-[60vw]">{p.name}</li>
         </ol>
       </nav>
@@ -84,7 +96,7 @@ const ProductDetail: React.FC<{ product: GHLProduct }> = ({ product: p }) => {
               {mainImg ? (
                 <Image
                   src={mainImg}
-                  alt={p.name}
+                  alt={alt}
                   fill
                   priority
                   fetchPriority="high"
@@ -95,15 +107,16 @@ const ProductDetail: React.FC<{ product: GHLProduct }> = ({ product: p }) => {
             </div>
             {thumbs.length > 1 && (
               <div className="flex flex-wrap gap-2.5 mt-4">
-                {thumbs.map((src) => (
+                {thumbs.map((src, i) => (
                   <button
                     key={src}
                     onClick={() => setActiveImage(src)}
+                    aria-label={`Afficher l'image ${i + 1} de ${alt}`}
                     className={`w-16 h-16 rounded-xl bg-white border-2 flex items-center justify-center overflow-hidden transition-colors ${
                       mainImg === src ? 'border-neo' : 'border-gray-200 hover:border-gray-300'
                     }`}
                   >
-                    <img src={src} alt="" className="w-full h-full object-contain p-1.5" />
+                    <img src={src} alt={`${alt}, image ${i + 1}`} className="w-full h-full object-contain p-1.5" />
                   </button>
                 ))}
               </div>

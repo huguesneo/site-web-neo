@@ -4,6 +4,8 @@ import { notFound } from 'next/navigation';
 import ProductDetail from '@/components/ProductDetail';
 import { getShopProducts, getProductBySlug } from '@/services/products';
 import { NEO_ACCOMPANIMENT_CATEGORY } from '@/constants';
+import { categoriePrincipale } from '@/data/categoriesBoutique';
+import { altProduit } from '@/lib/marques';
 
 // Même cache que la grille boutique (10 min). `dynamicParams` reste activé par
 // défaut : un produit ajouté dans WooCommerce après le build obtient sa page au
@@ -37,7 +39,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const title = `${product.name} | Boutique`;
   const description = product.description
     ? truncate(product.description)
-    : `${product.name} — supplément de qualité clinique sélectionné par nos naturopathes. Livraison 24-48h partout au Québec.`;
+    : `${altProduit(product.name)} : supplément de qualité clinique sélectionné par nos naturopathes. Livraison 24-48h partout au Québec.`;
   const url = `${BASE}/boutique/${product.slug}`;
   // Produits « Accompagnement NEO » : page accessible par lien direct mais retirée
   // de l'index Google (cohérent avec leur masquage dans la grille boutique).
@@ -55,7 +57,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       siteName: 'NEO Performance',
       locale: 'fr_CA',
       type: 'website',
-      images: product.image ? [{ url: product.image }] : [DEFAULT_OG_IMAGE],
+      images: product.image ? [{ url: product.image, alt: altProduit(product.name) }] : [DEFAULT_OG_IMAGE],
     },
   };
 }
@@ -66,6 +68,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   if (!product) notFound();
 
   const url = `${BASE}/boutique/${product.slug}`;
+  const categorie = categoriePrincipale(product.wcCategories);
   const variationPrices = (product.variations ?? []).map((v) => parseFloat(v.price)).filter((n) => n > 0);
 
   // Données structurées Product : permettent à Google d'afficher prix, image et
@@ -95,7 +98,9 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
     image: product.images.filter(Boolean),
     description: product.description || product.name,
     category: product.category,
-    brand: { '@type': 'Brand', name: 'NEO Performance' },
+    // Vraie marque du fabricant (déduite du nom). Omise si elle est inconnue :
+    // mieux vaut aucune marque qu'une marque fausse.
+    ...(product.marque ? { brand: { '@type': 'Brand', name: product.marque } } : {}),
     offers,
   };
 
@@ -105,7 +110,10 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Accueil', item: BASE },
       { '@type': 'ListItem', position: 2, name: 'Boutique', item: `${BASE}/boutique` },
-      { '@type': 'ListItem', position: 3, name: product.name, item: url },
+      ...(categorie
+        ? [{ '@type': 'ListItem', position: 3, name: categorie.label, item: `${BASE}/boutique/categorie/${categorie.slug}` }]
+        : []),
+      { '@type': 'ListItem', position: categorie ? 4 : 3, name: product.name, item: url },
     ],
   };
 
@@ -113,7 +121,10 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(productLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }} />
-      <ProductDetail product={product} />
+      <ProductDetail
+        product={product}
+        categorie={categorie ? { href: `/boutique/categorie/${categorie.slug}`, label: categorie.label } : undefined}
+      />
     </>
   );
 }
