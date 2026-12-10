@@ -15,6 +15,7 @@ import { extractFaqFromBody, buildFaqJsonLd } from '@/sanity/lib/faq';
 import { extractMetaDescription } from '@/sanity/lib/meta';
 import { DEFAULT_OG_IMAGE } from '@/lib/seo';
 import { pageAuteur } from '@/data/naturopathes';
+import { pilierDeLArticle } from '@/data/pagesPiliers';
 
 export const revalidate = 60;
 
@@ -115,6 +116,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   const faqJsonLd = buildFaqJsonLd(extractFaqFromBody(post.body));
   const metaDescription = extractMetaDescription(post.body, post.excerpt);
   const related = pickRelated(post);
+  const pilier = pilierDeLArticle(slug);
   const lienAuteur = pageAuteur(post.author?.slug);
 
   const jsonLd = {
@@ -218,6 +220,14 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
       {/* Liens internes : 2 articles liés + l'approche NEO */}
       <nav aria-labelledby="pour-aller-plus-loin" className="container mx-auto px-4 max-w-3xl mt-16">
         <h2 id="pour-aller-plus-loin" className="text-2xl font-bold text-gray-900 mb-6">Pour aller plus loin</h2>
+        {pilier && (
+          <p className="mb-6 rounded-2xl bg-neo/5 border border-neo/20 p-5 text-gray-700">
+            Vue d'ensemble du sujet :{' '}
+            <Link href={pilier.path} className="inline-flex items-center gap-1 font-semibold text-neo hover:underline">
+              {pilier.label} <ArrowRight size={16} />
+            </Link>
+          </p>
+        )}
         {related.length > 0 && (
           <ul className="grid sm:grid-cols-2 gap-4 mb-6">
             {related.map((r) => (

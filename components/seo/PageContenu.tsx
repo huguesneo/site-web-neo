@@ -29,6 +29,20 @@ export interface QuestionReponse {
   r: string;
 }
 
+/** Auteur affiché sous le H1 (pages piliers). */
+export interface AuteurPage {
+  nom: string;
+  role: string;
+  href: string;
+  image: string;
+}
+
+/** Article du blogue lié à la page. */
+export interface ArticleLie {
+  titre: string;
+  slug: string;
+}
+
 export interface ContenuPage {
   path: string;
   surtitre: string;
@@ -58,7 +72,16 @@ function Riche({ texte }: { texte: Texte }) {
   return <>{morceaux}</>;
 }
 
-export default function PageContenu({ contenu }: { contenu: ContenuPage }) {
+export default function PageContenu({
+  contenu,
+  auteur,
+  articles,
+}: {
+  contenu: ContenuPage;
+  auteur?: AuteurPage;
+  /** Articles du blogue sur le même sujet, listés avant la FAQ. */
+  articles?: ArticleLie[];
+}) {
   const faqLd = {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
@@ -77,8 +100,22 @@ export default function PageContenu({ contenu }: { contenu: ContenuPage }) {
     ],
   };
 
+  const articleLd = auteur
+    ? {
+        '@context': 'https://schema.org',
+        '@type': 'Article',
+        headline: contenu.h1,
+        mainEntityOfPage: `${SITE_URL}${contenu.path}`,
+        author: { '@type': 'Person', name: auteur.nom, jobTitle: auteur.role, url: `${SITE_URL}${auteur.href}` },
+        publisher: { '@type': 'Organization', name: 'NEO Performance', url: SITE_URL },
+      }
+    : null;
+
   return (
     <article className="bg-white">
+      {articleLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleLd) }} />
+      )}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(filAriane) }} />
 
@@ -86,6 +123,19 @@ export default function PageContenu({ contenu }: { contenu: ContenuPage }) {
         <div className="container mx-auto px-4 max-w-3xl">
           <span className="text-neo font-bold uppercase tracking-wider text-sm mb-3 block">{contenu.surtitre}</span>
           <h1 className="text-4xl md:text-5xl font-bold text-gray-900 leading-tight mb-6">{contenu.h1}</h1>
+          {auteur && (
+            <div className="flex items-center gap-3 mb-8">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={auteur.image} alt="" width={48} height={48} className="w-12 h-12 rounded-full object-cover" />
+              <p className="text-sm text-gray-600">
+                Par{' '}
+                <Link href={auteur.href} rel="author" className="font-bold text-gray-900 hover:text-neo hover:underline">
+                  {auteur.nom}
+                </Link>
+                , {auteur.role.toLowerCase()}
+              </p>
+            </div>
+          )}
           {contenu.intro.map((p, i) => (
             <p key={i} className="text-lg md:text-xl text-gray-600 leading-relaxed mb-4 last:mb-0">
               <Riche texte={p} />
@@ -137,6 +187,25 @@ export default function PageContenu({ contenu }: { contenu: ContenuPage }) {
             ))}
           </section>
         ))}
+
+        {articles && articles.length > 0 && (
+          <section>
+            <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mb-5">Nos articles sur ce sujet</h2>
+            <ul className="space-y-3">
+              {articles.map((a) => (
+                <li key={a.slug}>
+                  <Link
+                    href={`/blog/${a.slug}`}
+                    className="group flex items-center justify-between gap-4 rounded-2xl border border-gray-200 p-5 font-bold text-gray-900 hover:border-neo/40 hover:text-neo transition-colors"
+                  >
+                    {a.titre}
+                    <ArrowRight size={18} className="shrink-0 text-neo" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <section>
           <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mb-5">Questions fréquentes</h2>
