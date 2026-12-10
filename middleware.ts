@@ -50,6 +50,8 @@ const REDIRECTS: Record<string, string> = {
   // renvoie vers la rencontre découverte. Les sous-pages (/reserver,
   // /confirmation) restent en noindex pour les liens déjà envoyés.
   '/porte-ouverte': '/consultation',
+  // Orthographe corrigée du nom de Brice (Duvallet).
+  '/equipe/brice-duvalet': '/equipe/brice-duvallet',
 
   // ── Anciens articles WordPress à la racine, confirmés dans Search Console
   //    (impressions/clics réels). 301 vers l'article équivalent du nouveau
