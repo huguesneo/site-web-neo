@@ -6,6 +6,7 @@ import { NEO_ACCOMPANIMENT_CATEGORY } from '@/constants';
 import { postesOuverts } from '@/lib/carrieres';
 import { PAGES_SEO } from '@/data/pagesSeo';
 import { CATEGORIES_BOUTIQUE } from '@/data/categoriesBoutique';
+import { INFOS_NATUROPATHES } from '@/data/naturopathes';
 
 export const revalidate = 3600;
 
@@ -72,6 +73,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'weekly',
       priority: 0.8,
     },
+    ...INFOS_NATUROPATHES.map((n) => ({
+      url: `${baseUrl}/equipe/${n.slug}`,
+      lastModified: new Date(),
+      changeFrequency: 'monthly' as const,
+      priority: 0.6,
+    })),
     {
       url: `${baseUrl}/temoignages`,
       lastModified: new Date(),

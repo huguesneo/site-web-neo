@@ -41,7 +41,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     specialty: "Optimisation Métabolique",
     accreditation: "Membre RITMA · 5005",
     image: "https://storage.googleapis.com/msgsndr/YG2spvWJqnD75L3V95UJ/media/6985ce942dd985198475a451.jpg",
-    bio: "Je n'ai jamais cru aux diètes. Ce qui m'intéresse, c'est comprendre pourquoi le corps résiste — et le corriger à la source. En 10 ans et 15 000 clients, j'ai développé des tests métaboliques exclusifs, une application unique à NEO et LÉO, une IA intégrée directement dans le parcours de chaque client afin de rendre la remise en forme plus simple et facile que jamais.",
+    bio: "Je n'ai jamais cru aux diètes. Ce qui m'intéresse, c'est comprendre pourquoi le corps résiste, et agir à la source. Depuis 2015, auprès de 15 000 clients, j'ai développé des tests métaboliques exclusifs, une application unique à NEO et LÉO, une IA intégrée directement dans le parcours de chaque client afin de rendre la remise en forme plus simple et facile que jamais.",
     strengths: ["Vision & innovation", "Gestion du système nerveux", "Développement de programmes durables"],
   },
   {
@@ -51,7 +51,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     specialty: "Performance & Récupération",
     accreditation: "Membre ANPQ · ND-1885",
     image: "https://storage.googleapis.com/msgsndr/YG2spvWJqnD75L3V95UJ/media/6985ce941dfc02560abfaf3b.jpg",
-    bio: "Ma passion pour la naturopathie est née de mon intérêt profond pour la santé, la performance et l’impact concret qu’un mode de vie bien structuré peut avoir sur l’énergie, la composition corporelle et le bien-être global. Dans mon approche, je cherche à simplifier la santé en proposant des stratégies réalistes, individualisées et fondées sur des principes solides.Ce qui me passionne le plus dans mon travail, c’est d’aider les clients à mieux comprendre leur corps, à reprendre le contrôle de leur santé et à obtenir des résultats durables.",
+    bio: "Ma passion pour la naturopathie est née de mon intérêt profond pour la santé, la performance et l’impact concret qu’un mode de vie bien structuré peut avoir sur l’énergie, la composition corporelle et le bien-être global. Dans mon approche, je cherche à simplifier la santé en proposant des stratégies réalistes, individualisées et fondées sur des principes solides. Ce qui me passionne le plus dans mon travail, c’est d’aider les clients à mieux comprendre leur corps, à reprendre le contrôle de leur santé et à obtenir des résultats durables.",
     strengths: ["Stress & récupération", "Équilibre hormonal", "Santé métabolique"],
   },
   {
@@ -81,7 +81,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     specialty: "Vitalité & Digestion ",
     accreditation: "Membre ANQ · NA-8657",
     image: "https://storage.googleapis.com/msgsndr/YG2spvWJqnD75L3V95UJ/media/6985ce940708e45c92112c76.jpg",
-    bio: "Ancien athlète de haut niveau et diplômé en psychologie, je combine une compréhension profonde du corps et du mindset pour accompagner mes clients vers des résultats concrets. La naturopathie m'a révélé qu'on peut régler énormément de problématiques à la source, de manière naturelle, en agissant sur l'alimentation, l'hygiène de vie et la supplémentation ciblée. Ce qui me passionne : guider chaque personne dans sa transformation sans rigidité, en respectant son rythme, pour qu'elle atteigne ses objectifs et se retrouve pleinement en tant qu'individu.",
+    bio: "Ancien athlète de haut niveau et diplômé en psychologie, je combine une compréhension profonde du corps et du mindset pour accompagner mes clients vers des résultats concrets. La naturopathie m'a révélé qu'on peut agir sur beaucoup de problématiques à la source, de manière naturelle, en agissant sur l'alimentation, l'hygiène de vie et la supplémentation ciblée. Ce qui me passionne : guider chaque personne dans sa transformation sans rigidité, en respectant son rythme, pour qu'elle atteigne ses objectifs et se retrouve pleinement en tant qu'individu.",
     strengths: ["Mindset", "Gestion du cortisol", "Digestion"],
   },
   {
