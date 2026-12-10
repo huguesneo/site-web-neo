@@ -76,7 +76,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
   },
   {
     id: "brice",
-    name: "Brice Duvalet",
+    name: "Brice Duvallet",
     role: "Naturothérapeute",
     specialty: "Vitalité & Digestion ",
     accreditation: "Membre ANQ · NA-8657",

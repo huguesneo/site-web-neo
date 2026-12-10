@@ -75,13 +75,12 @@ export const INFOS_NATUROPATHES: InfoNaturopathe[] = [
   },
   {
     id: 'brice',
-    slug: 'brice-duvalet',
-    title: 'Brice Duvalet, naturothérapeute | NEO Performance',
+    slug: 'brice-duvallet',
+    title: 'Brice Duvallet, naturothérapeute | NEO Performance',
     description:
-      'Brice Duvalet, naturothérapeute chez NEO Performance à Brossard : digestion, gestion du cortisol et mindset, avec une approche sans rigidité.',
-    h1: 'Brice Duvalet, naturothérapeute',
-    // Le nom est écrit « Duvallet » dans Sanity et « Duvalet » sur /equipe.
-    auteursSanity: ['brice-duvallet', 'brice-duvalet'],
+      'Brice Duvallet, naturothérapeute chez NEO Performance à Brossard : digestion, gestion du cortisol et mindset, avec une approche sans rigidité.',
+    h1: 'Brice Duvallet, naturothérapeute',
+    auteursSanity: ['brice-duvallet'],
     formation: [],
     experience: '',
   },
