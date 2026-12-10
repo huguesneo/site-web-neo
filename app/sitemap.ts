@@ -7,6 +7,7 @@ import { postesOuverts } from '@/lib/carrieres';
 import { PAGES_SEO } from '@/data/pagesSeo';
 import { CATEGORIES_BOUTIQUE } from '@/data/categoriesBoutique';
 import { INFOS_NATUROPATHES } from '@/data/naturopathes';
+import { PAGES_PILIERS } from '@/data/pagesPiliers';
 
 export const revalidate = 3600;
 
@@ -66,6 +67,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: new Date(),
       changeFrequency: 'monthly' as const,
       priority: p.path === '/programme' ? 0.9 : 0.8,
+    })),
+    ...PAGES_PILIERS.map((p) => ({
+      url: `${baseUrl}${p.path}`,
+      lastModified: new Date(),
+      changeFrequency: 'monthly' as const,
+      priority: 0.8,
     })),
     {
       url: `${baseUrl}/equipe`,

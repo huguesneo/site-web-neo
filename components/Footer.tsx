@@ -4,6 +4,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { LOGO_URL, NAV_LINKS } from '../constants';
 import { MapPin, Phone, Mail, Instagram, Facebook } from 'lucide-react';
+import { PAGES_PILIERS } from '../data/pagesPiliers';
 
 const FOOTER_SERVICES = [
   { label: 'Programme de 15 semaines', path: '/programme' },
@@ -62,6 +63,16 @@ const Footer: React.FC = () => {
                 <li key={link.path}>
                   <Link href={link.path} className="text-gray-400 hover:text-neo transition-colors text-sm">
                     {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <h3 className="text-lg font-bold mt-10 mb-6">Guides</h3>
+            <ul className="space-y-4">
+              {PAGES_PILIERS.map((p) => (
+                <li key={p.path}>
+                  <Link href={p.path} className="text-gray-400 hover:text-neo transition-colors text-sm">
+                    {p.label}
                   </Link>
                 </li>
               ))}
