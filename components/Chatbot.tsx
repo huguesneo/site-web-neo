@@ -7,6 +7,7 @@ import { useCart } from '../contexts/CartContext';
 import { useGHLProducts } from '../hooks/useGHLProducts';
 import { GHLProduct } from '../data/ghlProducts';
 import { supabase } from '../services/supabaseClient';
+import { altProduit } from '../lib/marques';
 
 // Webhook Make.com qui reçoit les demandes de contact (partagé avec la page Contact)
 const CONTACT_WEBHOOK = 'https://hook.us1.make.com/9zzcxgr29wn6l6feb2p6qxjgj6teklxi';
@@ -622,7 +623,7 @@ Réponds UNIQUEMENT par un tableau JSON.`;
       <div key={product.id} className="flex items-center gap-3 bg-white border border-gray-100 rounded-2xl p-2.5 shadow-sm">
         <div className="w-12 h-12 rounded-xl bg-gray-50 flex items-center justify-center shrink-0 overflow-hidden">
           {product.image
-            ? <img src={product.image} alt={product.name} className="w-10 h-10 object-contain" loading="lazy" />
+            ? <img src={product.image} alt={altProduit(product.name)} className="w-10 h-10 object-contain" loading="lazy" />
             : <ShoppingCart size={18} className="text-gray-300" />}
         </div>
         <div className="flex-1 min-w-0">

@@ -7,6 +7,7 @@ import { supabase } from '../services/supabaseClient';
 import Section from '../components/Section';
 import { isDigitalProduct } from '../constants';
 import { CLINIC_ADDRESS, CLINIC_HOURS_LABEL, PICKUP_SHIPPING_TITLE, pickupReadyMessage } from '../lib/pickup';
+import { altProduit } from '../lib/marques';
 
 // ─── Moneris Hosted Tokenization (iframe sécurisée) ─────────────────────────────
 const HT_IS_PROD = process.env.NEXT_PUBLIC_MONERIS_ENV === 'prod';
@@ -607,7 +608,7 @@ const Checkout: React.FC = () => {
                     return (
                     <div key={cartLineId(product.id, variation?.id)} className="flex items-center gap-3">
                       <div className="w-12 h-12 rounded-lg bg-gray-50 overflow-hidden shrink-0">
-                        {img && <img src={img} alt={product.name} className="w-full h-full object-contain p-1" />}
+                        {img && <img src={img} alt={altProduit(product.name)} className="w-full h-full object-contain p-1" />}
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-gray-900 line-clamp-1">{product.name}</p>

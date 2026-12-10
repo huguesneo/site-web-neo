@@ -13,8 +13,10 @@ import { OPEN_LEO_ADVISOR_EVENT } from '../components/Chatbot';
 import {
   Search, ArrowRight, Truck, ShieldCheck, ShoppingCart,
   Loader2, AlertCircle, CheckCircle, X, Leaf, ChevronDown, SlidersHorizontal,
-  Sparkles, MessageCircle,
+  Sparkles, MessageCircle, ChevronRight,
 } from 'lucide-react';
+import { altProduit } from '../lib/marques';
+import { CATEGORIES_BOUTIQUE, CategorieBoutique } from '../data/categoriesBoutique';
 
 const LEO_POPUP_SEEN_KEY = 'neo_leo_advisor_popup_seen';
 
@@ -65,7 +67,11 @@ const CardPriceTag: React.FC<{ regular: number; isClient: boolean; noDiscount?: 
   );
 };
 
-const Shop: React.FC<{ initialProducts?: GHLProduct[] }> = ({ initialProducts }) => {
+const Shop: React.FC<{
+  initialProducts?: GHLProduct[];
+  /** Page de catégorie (/boutique/categorie/[slug]) : en-tête propre et produits de la catégorie seulement. */
+  categorie?: CategorieBoutique;
+}> = ({ initialProducts, categorie }) => {
   const { products, loading, error } = useGHLProducts(initialProducts);
   const { addItem } = useCart();
   const { isClient } = useClientStatus();
@@ -142,6 +148,7 @@ const Shop: React.FC<{ initialProducts?: GHLProduct[] }> = ({ initialProducts })
 
   const filteredProducts = products.filter(product => {
     if (product.category === NEO_ACCOMPANIMENT_CATEGORY && !isClient) return false;
+    if (categorie && !product.wcCategories?.includes(categorie.wcSlug)) return false;
     const matchCategory = activeCategory === "Tout" || product.category === activeCategory;
     const matchSearch = normalize(product.name).includes(normalize(searchQuery));
     return matchCategory && matchSearch;
@@ -163,6 +170,26 @@ const Shop: React.FC<{ initialProducts?: GHLProduct[] }> = ({ initialProducts })
       <div className="bg-white pt-28 pb-6 border-b border-gray-100">
         <div className="max-w-7xl mx-auto px-6">
           <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
+            {categorie ? (
+              <div className="max-w-2xl">
+                <nav aria-label="Fil d'Ariane" className="mb-5">
+                  <ol className="flex items-center flex-wrap gap-1.5 text-xs text-gray-400 font-semibold">
+                    <li><Link href="/" className="hover:text-neo transition-colors">Accueil</Link></li>
+                    <ChevronRight size={13} className="text-gray-300" />
+                    <li><Link href="/boutique" className="hover:text-neo transition-colors">Boutique</Link></li>
+                    <ChevronRight size={13} className="text-gray-300" />
+                    <li className="text-gray-700">{categorie.label}</li>
+                  </ol>
+                </nav>
+                <span className="text-neo font-extrabold uppercase tracking-[0.3em] text-xs mb-4 block">
+                  Boutique NEO
+                </span>
+                <h1 className="text-4xl md:text-5xl font-bold text-gray-900 leading-[1.1] mb-4">
+                  {categorie.h1}
+                </h1>
+                <p className="text-gray-600 text-[15px] leading-relaxed">{categorie.intro}</p>
+              </div>
+            ) : (
             <div>
               <span className="text-neo font-extrabold uppercase tracking-[0.3em] text-xs mb-4 block">
                 Testés en Clinique
@@ -175,6 +202,7 @@ const Shop: React.FC<{ initialProducts?: GHLProduct[] }> = ({ initialProducts })
                 Des suppléments recommandés par nos naturopathes, disponibles en ligne partout au Québec. Sélectionnés pour leur pureté, leur biodisponibilité et leurs résultats mesurables.
               </p>
             </div>
+            )}
             <div className="flex flex-wrap gap-3 mb-1">
               <div className="flex items-center gap-2 text-xs font-semibold text-gray-600 bg-gray-50 px-4 py-2.5 rounded-full border border-gray-100">
                 <Truck size={15} className="text-neo" /> Expédition 24/48h
@@ -194,7 +222,7 @@ const Shop: React.FC<{ initialProducts?: GHLProduct[] }> = ({ initialProducts })
       <div className="bg-white border-b border-gray-100 py-5 md:py-6">
         <div className="max-w-3xl mx-auto px-5">
           {/* ── MOBILE : sélecteur compact de catégorie ── */}
-          <div className="md:hidden mb-4">
+          <div className={categorie ? 'hidden' : 'md:hidden mb-4'}>
             <button
               onClick={() => setCatMenuOpen(o => !o)}
               className="w-full flex items-center justify-between gap-2 px-5 py-3.5 rounded-2xl bg-gray-100 text-sm font-bold text-gray-800 active:scale-[0.99] transition-transform"
@@ -227,7 +255,7 @@ const Shop: React.FC<{ initialProducts?: GHLProduct[] }> = ({ initialProducts })
           </div>
 
           {/* ── DESKTOP : pastilles, toutes visibles d'un coup ── */}
-          <div className="hidden md:flex flex-wrap justify-center gap-2.5 mb-4">
+          <div className={categorie ? 'hidden' : 'hidden md:flex flex-wrap justify-center gap-2.5 mb-4'}>
             {categories.map(cat => (
               <button
                 key={cat}
@@ -291,7 +319,7 @@ const Shop: React.FC<{ initialProducts?: GHLProduct[] }> = ({ initialProducts })
                       {product.image ? (
                         <Image
                           src={product.image}
-                          alt={product.name}
+                          alt={altProduit(product.name)}
                           fill
                           sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 25vw"
                           className={`object-contain p-8 group-hover:scale-[1.06] transition-transform duration-500 ${
@@ -369,6 +397,37 @@ const Shop: React.FC<{ initialProducts?: GHLProduct[] }> = ({ initialProducts })
           )}
         </div>
       </div>
+
+      {/* ───── PARCOURIR PAR CATÉGORIE (pages /boutique/categorie/[slug]) ───── */}
+      <nav aria-labelledby="parcourir-categories" className="bg-white border-t border-gray-100 py-12">
+        <div className="max-w-5xl mx-auto px-6 text-center">
+          <h2 id="parcourir-categories" className="text-2xl md:text-3xl font-bold text-gray-900 mb-6">
+            {categorie ? 'Les autres catégories' : 'Parcourir par catégorie'}
+          </h2>
+          <ul className="flex flex-wrap justify-center gap-2.5">
+            {CATEGORIES_BOUTIQUE.filter((c) => c.slug !== categorie?.slug).map((c) => (
+              <li key={c.slug}>
+                <Link
+                  href={`/boutique/categorie/${c.slug}`}
+                  className="inline-block px-5 py-2.5 rounded-full bg-gray-100 text-sm font-bold text-gray-700 hover:bg-neo hover:text-white transition-colors"
+                >
+                  {c.label}
+                </Link>
+              </li>
+            ))}
+            {categorie && (
+              <li>
+                <Link
+                  href="/boutique"
+                  className="inline-block px-5 py-2.5 rounded-full border border-gray-200 text-sm font-bold text-gray-700 hover:border-neo hover:text-neo transition-colors"
+                >
+                  Toute la boutique
+                </Link>
+              </li>
+            )}
+          </ul>
+        </div>
+      </nav>
 
       {/* ───── POP-UP ACCUEIL CONSEIL LÉO ───── */}
       {leoPopupOpen && (

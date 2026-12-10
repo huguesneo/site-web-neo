@@ -6,6 +6,7 @@ import { useCart, cartLineId, itemUnitPrice, itemImage } from '../contexts/CartC
 import Button from '../components/Button';
 import Section from '../components/Section';
 import { FREE_SHIPPING_THRESHOLD, isDigitalProduct } from '../constants';
+import { altProduit } from '../lib/marques';
 
 const Cart: React.FC = () => {
   const { items, subtotal, isClient, clientDiscount, giftCardDiscount, promoDiscount, promoHint, potentialClientDiscount, shippableNet, shipping, coupon, couponNotice, applyCoupon, removeCoupon, removeItem, updateQty } = useCart();
@@ -75,7 +76,7 @@ const Cart: React.FC = () => {
               <div key={lineId} className="flex gap-4 bg-white rounded-2xl border border-gray-100 p-4 shadow-sm">
                 <div className="w-24 h-24 rounded-xl bg-gray-50 flex items-center justify-center overflow-hidden shrink-0">
                   {img ? (
-                    <img src={img} alt={product.name} className="w-full h-full object-contain p-2" />
+                    <img src={img} alt={altProduit(product.name)} className="w-full h-full object-contain p-2" />
                   ) : (
                     <ShoppingBag size={32} className="text-gray-300" />
                   )}

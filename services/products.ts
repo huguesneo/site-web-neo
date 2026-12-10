@@ -15,6 +15,7 @@
 import 'server-only';
 import { GHLProduct, ProductVariation } from '../data/ghlProducts';
 import { SHOP_CATEGORY_RULES, SHOP_DEFAULT_CATEGORY, ShopCategory } from '../constants';
+import { marqueProduit } from '../lib/marques';
 
 // ─── Config / env (NON public) ────────────────────────────────────────────────
 
@@ -89,8 +90,27 @@ async function fetchWCVariations(productId: number): Promise<WCVariation[]> {
 
 // ─── Helpers de mappage ─────────────────────────────────────────────────────────
 
+// Entités HTML courantes de WooCommerce (« &nbsp; », « &amp; », « &#8217; »…).
+// Les espaces insécables deviennent des espaces normales.
+const ENTITES: Record<string, string> = {
+  nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'",
+  rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', laquo: '«', raquo: '»',
+  hellip: '…', ndash: '-', mdash: '-', eacute: 'é', egrave: 'è', agrave: 'à',
+};
+function decodeEntities(text: string): string {
+  return text
+    .replace(/&#(\d+);/g, (_m, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_m, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&([a-z]+);/gi, (m, nom) => ENTITES[nom.toLowerCase()] ?? m)
+    .replace(/\u00a0/g, ' ');
+}
+
 function stripHtml(html: string): string {
-  return html.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+  return decodeEntities(html.replace(/<[^>]*>/g, ' '))
+    .replace(/\s+/g, ' ')
+    .replace(/\s+([,.)])/g, '$1') // pas d'espace avant la virgule, le point ou la parenthèse fermante
+    .replace(/\(\s+/g, '(')
+    .trim();
 }
 
 // Balises conservées pour un rendu formaté ; tout le reste est « déballé ».
@@ -133,7 +153,10 @@ function sanitizeDescriptionHtml(html: string): string {
     }
   );
 
-  // 3) Retire les <hr> en tête/queue (comme l'ancien rendu).
+  // 3) Espaces insécables (« &nbsp; ») → espaces normales.
+  out = out.replace(/&nbsp;|&#160;|\u00a0/gi, ' ');
+
+  // 4) Retire les <hr> en tête/queue (comme l'ancien rendu).
   return out.replace(/^(\s*<hr>\s*)+/i, '').replace(/(\s*<hr>\s*)+$/i, '').trim();
 }
 
@@ -227,6 +250,8 @@ function mapWCProduct(p: WCProduct, variations?: WCVariation[]): GHLProduct {
     checkoutUrl: p.permalink,
     description,
     descriptionHtml,
+    marque: marqueProduit(p.name).marque,
+    wcCategories: (p.categories ?? []).map((c) => c.slug),
     inStock,
     variationLabel: mappedVariations.length ? variationAttrName(p) : undefined,
     variations: mappedVariations.length ? mappedVariations : undefined,

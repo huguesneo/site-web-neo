@@ -19,6 +19,8 @@ export interface GHLProduct {
   checkoutUrl: string; // Lien de paiement généré dans GoHighLevel
   description: string;        // texte brut (Chatbot/Léo, repli)
   descriptionHtml: string;   // HTML assaini pour un rendu formaté (modal boutique)
+  marque?: string;          // marque déduite du nom (Designs for Health, Evo Lab…) → données structurées
+  wcCategories?: string[];  // slugs des catégories WooCommerce → pages /boutique/categorie/[slug]
   inStock: boolean;   // false = rupture de stock (achat bloqué). Pour un produit variable : true tant qu'au moins une variante est dispo.
   // Produits variables uniquement :
   variationLabel?: string;          // nom de l'attribut, ex. "Saveurs"

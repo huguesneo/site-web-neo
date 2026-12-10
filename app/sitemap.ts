@@ -5,6 +5,7 @@ import { getShopProducts } from '@/services/products';
 import { NEO_ACCOMPANIMENT_CATEGORY } from '@/constants';
 import { postesOuverts } from '@/lib/carrieres';
 import { PAGES_SEO } from '@/data/pagesSeo';
+import { CATEGORIES_BOUTIQUE } from '@/data/categoriesBoutique';
 
 export const revalidate = 3600;
 
@@ -83,6 +84,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'weekly',
       priority: 0.8,
     },
+    ...CATEGORIES_BOUTIQUE.map((c) => ({
+      url: `${baseUrl}/boutique/categorie/${c.slug}`,
+      lastModified: new Date(),
+      changeFrequency: 'weekly' as const,
+      priority: 0.7,
+    })),
     {
       url: `${baseUrl}/blog`,
       lastModified: new Date(),
