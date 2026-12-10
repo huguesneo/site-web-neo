@@ -41,7 +41,7 @@ export const TEAM_MEMBERS: TeamMember[] = [
     specialty: "Optimisation Métabolique",
     accreditation: "Membre RITMA · 5005",
     image: "https://storage.googleapis.com/msgsndr/YG2spvWJqnD75L3V95UJ/media/6985ce942dd985198475a451.jpg",
-    bio: "Je n'ai jamais cru aux diètes. Ce qui m'intéresse, c'est comprendre pourquoi le corps résiste, et agir à la source. En 10 ans et 15 000 clients, j'ai développé des tests métaboliques exclusifs, une application unique à NEO et LÉO, une IA intégrée directement dans le parcours de chaque client afin de rendre la remise en forme plus simple et facile que jamais.",
+    bio: "Je n'ai jamais cru aux diètes. Ce qui m'intéresse, c'est comprendre pourquoi le corps résiste, et agir à la source. Depuis 2015, auprès de 15 000 clients, j'ai développé des tests métaboliques exclusifs, une application unique à NEO et LÉO, une IA intégrée directement dans le parcours de chaque client afin de rendre la remise en forme plus simple et facile que jamais.",
     strengths: ["Vision & innovation", "Gestion du système nerveux", "Développement de programmes durables"],
   },
   {
