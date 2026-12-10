@@ -16,6 +16,11 @@ const components: PortableTextComponents = {
       );
     },
   },
+  // La page de l'article affiche déjà le titre en H1 : un éventuel « h1 »
+  // dans le contenu Sanity est rendu en H2 pour garder un seul H1 par page.
+  block: {
+    h1: ({ children }) => <h2>{children}</h2>,
+  },
   marks: {
     link: ({ value, children }) => {
       const href = value?.href || '#';
