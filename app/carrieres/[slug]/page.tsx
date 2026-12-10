@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { DEFAULT_OG_IMAGE } from '@/lib/seo';
 import { redirect } from 'next/navigation';
 import CarrierePoste from '@/views/CarrierePoste';
 import { postesOuverts, trouverPosteOuvert } from '@/lib/carrieres';
@@ -29,6 +30,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       siteName: 'NEO Performance',
       locale: 'fr_CA',
       type: 'website',
+      images: [DEFAULT_OG_IMAGE],
     },
   };
 }

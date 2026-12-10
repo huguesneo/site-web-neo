@@ -27,6 +27,7 @@ const ibmPlexMono = localFont({
 });
 import { CartProvider } from '@/contexts/CartContext';
 import SiteChrome from '@/components/SiteChrome';
+import { DEFAULT_OG_IMAGE } from '@/lib/seo';
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://www.neoperformance.ca'),
@@ -35,6 +36,19 @@ export const metadata: Metadata = {
     template: '%s | NEO Performance',
   },
   description: 'Clinique spécialisée en optimisation de la composition corporelle, du métabolisme et des hormones à Brossard. Programme 15 semaines pour femmes actives de 35 à 50 ans.',
+  // Valeurs par défaut héritées par toute page qui ne définit pas son propre
+  // openGraph. Une page qui en définit un remplace ce bloc en entier : elle
+  // doit alors fournir ses images (voir pageMetadata et DEFAULT_OG_IMAGE).
+  openGraph: {
+    siteName: 'NEO Performance',
+    locale: 'fr_CA',
+    type: 'website',
+    images: [DEFAULT_OG_IMAGE],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    images: [DEFAULT_OG_IMAGE.url],
+  },
 };
 
 const jsonLd = {

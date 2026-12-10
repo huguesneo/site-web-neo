@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { DEFAULT_OG_IMAGE } from '@/lib/seo';
 import { notFound } from 'next/navigation';
 import ProductDetail from '@/components/ProductDetail';
 import { getShopProducts, getProductBySlug } from '@/services/products';
@@ -54,7 +55,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       siteName: 'NEO Performance',
       locale: 'fr_CA',
       type: 'website',
-      images: product.image ? [{ url: product.image }] : undefined,
+      images: product.image ? [{ url: product.image }] : [DEFAULT_OG_IMAGE],
     },
   };
 }
