@@ -29,9 +29,9 @@ export const CORTISOL: PagePilier = {
   slug: 'cortisol-et-perte-de-poids',
   path: '/cortisol-et-perte-de-poids',
   label: 'Cortisol et perte de poids',
-  title: "Cortisol et perte de poids : le guide d'une naturopathe",
+  title: "Cortisol et perte de poids : le guide d'un naturopathe",
   description:
-    "Comment le cortisol freine la perte de poids et favorise le ventre : rythme, sommeil, fringales, mythes et habitudes utiles, expliqués par une naturopathe.",
+    "Comment le cortisol freine la perte de poids et favorise le ventre : rythme, sommeil, fringales, mythes et habitudes utiles, expliqués par un naturopathe.",
   auteur: 'thibault',
   articles: [
     'cortisol-belly-mecanisme-graisse-abdominale',
@@ -213,7 +213,7 @@ export const PERIMENOPAUSE: PagePilier = {
     {
       h2: "Qu'est-ce que la périménopause ?",
       paragraphes: [
-        "La périménopause est la période de transition qui précède la ménopause. Elle peut commencer dès la fin de la trentaine ou au début de la quarantaine et s'étendre sur plusieurs années. Au début, les cycles peuvent rester réguliers, ce qui explique pourquoi beaucoup de femmes ne font pas le lien avec ce qu'elles ressentent.",
+        "La périménopause est la période de transition qui précède la ménopause. Elle commence le plus souvent vers le milieu de la quarantaine, parfois dès le milieu de la trentaine, et peut s'étendre sur plusieurs années. Au début, les cycles peuvent rester réguliers, ce qui explique pourquoi beaucoup de femmes ne font pas le lien avec ce qu'elles ressentent.",
         "Contrairement à une idée répandue, les hormones ne baissent pas en ligne droite. Elles fluctuent, parfois d'un mois à l'autre, et ce sont surtout ces variations qui expliquent les symptômes.",
       ],
     },
@@ -323,7 +323,7 @@ export const PERIMENOPAUSE: PagePilier = {
     },
     {
       q: 'À quel âge commence la périménopause ?',
-      r: "Elle peut commencer dès la fin de la trentaine ou au début de la quarantaine et s'étendre sur plusieurs années. Les cycles peuvent rester réguliers au début.",
+      r: "Elle commence le plus souvent vers le milieu de la quarantaine, parfois dès le milieu de la trentaine, et peut s'étendre sur plusieurs années. Les cycles peuvent rester réguliers au début.",
     },
     {
       q: 'Faut-il manger moins pour perdre le ventre ?',
@@ -347,7 +347,7 @@ export const METABOLISME: PagePilier = {
   label: 'Métabolisme lent',
   title: 'Métabolisme lent : comment relancer son métabolisme',
   description:
-    "Métabolisme lent après 40 ans : ce qui le freine (stress, digestion, hormones, régimes) et comment le relancer sans régime, expliqué par une naturopathe.",
+    "Métabolisme lent après 40 ans : ce qui le freine (stress, digestion, hormones, régimes) et comment le relancer sans régime, expliqué par un naturopathe.",
   auteur: 'hugues',
   articles: [
     'blocage-metabolique',
@@ -505,7 +505,7 @@ export const DIGESTION: PagePilier = {
   label: 'Digestion et perte de poids',
   title: 'Digestion et perte de poids : ballonnements et intestin',
   description:
-    "Comment la digestion influence le poids : microbiome, GLP-1, stress et ballonnements. Eau, gaz ou graisse, et ce qui aide, selon une naturopathe.",
+    "Comment la digestion influence le poids : microbiome, GLP-1, stress et ballonnements. Eau, gaz ou graisse, et ce qui aide, selon un naturothérapeute.",
   auteur: 'brice',
   articles: [
     'ton-microbiome-poids-science',
