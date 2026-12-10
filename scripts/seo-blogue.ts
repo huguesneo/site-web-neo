@@ -1,7 +1,8 @@
 /**
  * SEO du blogue dans Sanity : titre SEO (60 caractères max), deux articles
- * liés par article, et titres « h1 » du contenu convertis en « h2 » (la page
- * affiche déjà le titre de l'article en H1).
+ * liés par article, titres « h1 » du contenu convertis en « h2 » (la page
+ * affiche déjà le titre de l'article en H1), et liens vers l'ancienne page
+ * go.neoperformance.ca/rendezvousneo remplacés par /consultation.
  *
  * Par défaut, n'écrit rien : affiche ce qui changerait.
  *   npx tsx scripts/seo-blogue.ts            → aperçu
@@ -22,6 +23,9 @@ if (APPLY && !token) {
   console.error('SANITY_API_WRITE_TOKEN manquant dans .env.local');
   process.exit(1);
 }
+const ANCIEN_RDV = /https?:\/\/go\.neoperformance\.ca\/rendezvousneo\/?/g;
+const NOUVEAU_RDV = 'https://www.neoperformance.ca/consultation';
+
 const client = createClient({ projectId, dataset, token, apiVersion: '2024-01-01', useCdn: false });
 
 // slug → [titre SEO, [article lié 1, article lié 2]]
@@ -107,12 +111,18 @@ interface Doc {
   slug: string;
   title: string;
   seoTitle?: string;
-  body?: { _key: string; _type: string; style?: string }[];
+  body?: {
+    _key: string;
+    _type: string;
+    style?: string;
+    markDefs?: { _key: string; href?: string }[];
+    children?: { _key: string; text?: string }[];
+  }[];
 }
 
 async function main() {
   const docs = await client.fetch<Doc[]>(
-    `*[_type == "post" && defined(slug.current) && !(_id in path("drafts.**"))]{ _id, "slug": slug.current, title, seoTitle, body[]{ _key, _type, style } }`
+    `*[_type == "post" && defined(slug.current) && !(_id in path("drafts.**"))]{ _id, "slug": slug.current, title, seoTitle, body[]{ _key, _type, style, markDefs, children } }`
   );
   const idBySlug = new Map(docs.map((d) => [d.slug, d._id]));
 
@@ -141,7 +151,26 @@ async function main() {
     console.log(`  articles liés : ${liens.join(' | ')}`);
     if (h1Blocks.length) console.log(`  h1 dans le contenu → h2 : ${h1Blocks.length}`);
 
-    let patch = client.patch(d._id).set({ seoTitle, relatedPosts });
+    // Liens et texte visible pointant vers l'ancienne page de rendez-vous.
+    const liensRdv: Record<string, string> = {};
+    for (const b of d.body ?? []) {
+      for (const m of b.markDefs ?? []) {
+        if (m.href && ANCIEN_RDV.test(m.href)) {
+          liensRdv[`body[_key=="${b._key}"].markDefs[_key=="${m._key}"].href`] = m.href.replace(ANCIEN_RDV, NOUVEAU_RDV);
+        }
+        ANCIEN_RDV.lastIndex = 0;
+      }
+      for (const c of b.children ?? []) {
+        if (c.text && ANCIEN_RDV.test(c.text)) {
+          liensRdv[`body[_key=="${b._key}"].children[_key=="${c._key}"].text`] = c.text.replace(ANCIEN_RDV, NOUVEAU_RDV);
+        }
+        ANCIEN_RDV.lastIndex = 0;
+      }
+    }
+    const nbRdv = Object.keys(liensRdv).length;
+    if (nbRdv) console.log(`  liens rendezvousneo → /consultation : ${nbRdv}`);
+
+    let patch = client.patch(d._id).set({ seoTitle, relatedPosts, ...liensRdv });
     for (const b of h1Blocks) patch = patch.set({ [`body[_key=="${b._key}"].style`]: 'h2' });
     tx = tx.patch(patch);
   }
