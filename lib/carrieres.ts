@@ -57,6 +57,7 @@ export const MAX_SITUATION = 1000;
 export const MAX_NOM = 80;
 export const MAX_COURRIEL = 200;
 export const MAX_TELEPHONE = 30;
+export const MAX_LIEN_VIDEO = 500;
 
 /** 4 Mo : Netlify plafonne le corps d'une requête de fonction à environ 6 Mo. */
 export const MAX_CV_OCTETS = 4 * 1024 * 1024;
@@ -87,6 +88,23 @@ export function extensionCv(nomFichier: string): ExtensionCv | null {
 }
 
 /** Ne garde que les chiffres ; accepte 10 chiffres, ou 11 commençant par 1. */
+/**
+ * Lien de vidéo de présentation (facultatif) : une adresse web complète en
+ * http(s). Renvoie l'adresse normalisée, ou null si elle n'est pas valide.
+ */
+export function lienVideoValide(lien: string): string | null {
+  const brut = lien.trim();
+  if (!brut || brut.length > MAX_LIEN_VIDEO || /\s/.test(brut)) return null;
+  try {
+    const url = new URL(brut);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    if (!url.hostname.includes('.')) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
 export function chiffresTelephone(telephone: string): string | null {
   let chiffres = telephone.replace(/\D/g, '');
   if (chiffres.length === 11 && chiffres.startsWith('1')) chiffres = chiffres.slice(1);
@@ -104,6 +122,7 @@ export type ChampCandidature =
   | 'poste'
   | 'situation'
   | 'cv'
+  | 'video'
   | 'consentement';
 
 export interface ValeursCandidature {
@@ -113,6 +132,8 @@ export interface ValeursCandidature {
   courriel: string;
   poste: string;
   situation: string;
+  /** Facultatif : lien vers une vidéo de présentation. */
+  video: string;
   consentement: boolean;
 }
 
@@ -165,6 +186,9 @@ export function validerCandidature(
       e.cv = 'Votre CV doit être un fichier PDF, DOC ou DOCX.';
     else if (cv.taille > MAX_CV_OCTETS) e.cv = 'Votre CV ne doit pas dépasser 4 Mo.';
   }
+
+  if (v.video.trim() && !lienVideoValide(v.video))
+    e.video = 'Veuillez coller un lien complet qui commence par https://, ou laissez ce champ vide.';
 
   if (!v.consentement) e.consentement = 'Veuillez cocher cette case pour envoyer votre candidature.';
 

@@ -124,7 +124,6 @@ const Footer: React.FC = () => {
           <div className="flex flex-col md:flex-row justify-between items-center gap-4">
             <p>&copy; {new Date().getFullYear()} NEO Performance. Tous droits réservés.</p>
             <div className="flex flex-wrap justify-center gap-x-6 gap-y-2">
-              <Link href="/carrieres" className="hover:text-white">Carrières</Link>
               <Link href="/politique-de-confidentialite" className="hover:text-white">Politique de confidentialité</Link>
               <Link href="/conditions-dutilisation" className="hover:text-white">Conditions d'utilisation</Link>
             </div>

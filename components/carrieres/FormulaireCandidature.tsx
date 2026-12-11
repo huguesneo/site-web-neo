@@ -1,12 +1,13 @@
 'use client';
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Loader2, Send } from 'lucide-react';
+import { CheckCircle2, CircleHelp, Loader2, Send, X } from 'lucide-react';
 import {
   ACCEPT_CV,
   CHAMP_PIEGE,
   MAX_COURRIEL,
   MAX_NOM,
   MAX_SITUATION,
+  MAX_LIEN_VIDEO,
   MAX_TELEPHONE,
   TEXTE_CONSENTEMENT,
   validerCandidature,
@@ -29,6 +30,7 @@ const ORDRE: ChampCandidature[] = [
   'poste',
   'situation',
   'cv',
+  'video',
   'consentement',
 ];
 
@@ -51,6 +53,98 @@ function Erreur({ id, message }: { id: string; message?: string }) {
   );
 }
 
+/** Lien « Comment envoyer un fichier vidéo? » qui ouvre une bulle avec les étapes Google Drive. */
+function AideVideo() {
+  const [ouvert, setOuvert] = useState(false);
+  const zoneRef = useRef<HTMLDivElement>(null);
+  const boutonRef = useRef<HTMLButtonElement>(null);
+
+  // Fermeture par Échap ou par un clic à l'extérieur de la bulle.
+  useEffect(() => {
+    if (!ouvert) return;
+    const surTouche = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOuvert(false);
+        boutonRef.current?.focus();
+      }
+    };
+    const surClic = (e: MouseEvent) => {
+      if (zoneRef.current && !zoneRef.current.contains(e.target as Node)) setOuvert(false);
+    };
+    document.addEventListener('keydown', surTouche);
+    document.addEventListener('mousedown', surClic);
+    return () => {
+      document.removeEventListener('keydown', surTouche);
+      document.removeEventListener('mousedown', surClic);
+    };
+  }, [ouvert]);
+
+  return (
+    <div ref={zoneRef} className="mt-2">
+      <button
+        ref={boutonRef}
+        type="button"
+        onClick={() => setOuvert((o) => !o)}
+        aria-expanded={ouvert}
+        aria-controls="candidature-video-bulle"
+        className="inline-flex items-center gap-1.5 text-sm font-semibold text-neo hover:text-neo-700 underline-offset-4 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-neo rounded"
+      >
+        <CircleHelp className="w-4 h-4" aria-hidden="true" />
+        Comment envoyer un fichier vidéo?
+      </button>
+
+      {ouvert && (
+        <div
+          id="candidature-video-bulle"
+          role="region"
+          aria-label="Envoyer un fichier vidéo avec Google Drive"
+          className="relative mt-3 rounded-2xl border border-gray-200 bg-gray-50 p-5 pr-11 shadow-lg"
+        >
+          {/* Pointe de la bulle */}
+          <span
+            aria-hidden="true"
+            className="absolute -top-2 left-6 h-4 w-4 rotate-45 border-l border-t border-gray-200 bg-gray-50"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              setOuvert(false);
+              boutonRef.current?.focus();
+            }}
+            aria-label="Fermer"
+            className="absolute right-3 top-3 rounded-full p-1 text-gray-400 hover:bg-gray-200 hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-neo"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+          <p className="text-sm font-semibold text-gray-900 mb-3">
+            Votre vidéo est sur votre ordinateur ou votre cellulaire? Passez par Google Drive :
+          </p>
+          <ol className="space-y-2.5 text-sm text-gray-600 leading-relaxed">
+            {[
+              <>Déposez votre vidéo dans votre Google Drive (sur drive.google.com ou dans l&apos;application Google Drive).</>,
+              <>
+                Cliquez sur <strong className="text-gray-800">Partager</strong>. Sous « Accès général », choisissez{' '}
+                <strong className="text-gray-800">Tous les utilisateurs disposant du lien</strong>.
+              </>,
+              <>
+                Cliquez sur <strong className="text-gray-800">Copier le lien</strong>, puis collez-le dans le champ
+                ci-dessus.
+              </>,
+            ].map((etape, i) => (
+              <li key={i} className="flex gap-3">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-neo text-xs font-bold text-white">
+                  {i + 1}
+                </span>
+                <span>{etape}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function FormulaireCandidature({ posteInitial, postes }: Props) {
   const [valeurs, setValeurs] = useState<ValeursCandidature>({
     prenom: '',
@@ -59,6 +153,7 @@ export default function FormulaireCandidature({ posteInitial, postes }: Props) {
     courriel: '',
     poste: posteInitial,
     situation: '',
+    video: '',
     consentement: false,
   });
   const [cv, setCv] = useState<File | null>(null);
@@ -118,6 +213,7 @@ export default function FormulaireCandidature({ posteInitial, postes }: Props) {
     donnees.append('courriel', valeurs.courriel.trim());
     donnees.append('poste', valeurs.poste);
     donnees.append('situation', valeurs.situation.trim());
+    donnees.append('video', valeurs.video.trim());
     donnees.append('consentement', valeurs.consentement ? 'oui' : '');
     donnees.append(CHAMP_PIEGE, piege);
     donnees.append('cv', cv as File);
@@ -169,7 +265,7 @@ export default function FormulaireCandidature({ posteInitial, postes }: Props) {
     <form ref={formRef} onSubmit={soumettre} noValidate className="relative space-y-6">
       <div>
         <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">Votre candidature</h2>
-        <p className="text-gray-600">Tous les champs sont obligatoires.</p>
+        <p className="text-gray-600">Tous les champs sont obligatoires, sauf la vidéo de présentation.</p>
       </div>
 
       <div className="grid gap-6 sm:grid-cols-2">
@@ -314,6 +410,32 @@ export default function FormulaireCandidature({ posteInitial, postes }: Props) {
           PDF, DOC ou DOCX, 4 Mo au maximum.
         </p>
         <Erreur id="candidature-cv-erreur" message={erreurs.cv} />
+      </div>
+
+      <div>
+        <label htmlFor="candidature-video" className={classeLibelle}>
+          Vidéo de présentation <span className="font-normal text-gray-500">(facultatif)</span>
+        </label>
+        <p id="candidature-video-aide" className="mb-2 text-sm text-gray-500 leading-relaxed">
+          Ça nous aide beaucoup à sentir votre personnalité. Une à deux minutes suffisent :
+          présentez-vous et dites-nous pourquoi ce poste vous intéresse. Collez le lien de votre vidéo Loom,
+          YouTube (non répertoriée), Vimeo ou Google Drive.
+        </p>
+        <input
+          id="candidature-video"
+          type="url"
+          inputMode="url"
+          autoComplete="url"
+          maxLength={MAX_LIEN_VIDEO}
+          placeholder="https://"
+          value={valeurs.video}
+          onChange={changer('video')}
+          aria-invalid={!!erreurs.video}
+          aria-describedby={aide('video', 'candidature-video-aide')}
+          className={classeChamp(erreurs.video)}
+        />
+        <Erreur id="candidature-video-erreur" message={erreurs.video} />
+        <AideVideo />
       </div>
 
       {/* Champ piège : invisible et hors de la navigation au clavier. Un humain le laisse vide. */}
