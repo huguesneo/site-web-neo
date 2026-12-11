@@ -15,6 +15,11 @@
 
   La description est découpée en sections : un titre, puis des paragraphes
   et/ou une liste à puces.
+
+  `listeDestinataires` est facultative. Avec 'ventes', les candidatures à ce
+  poste partent seulement aux adresses de la variable Netlify
+  CARRIERES_DESTINATAIRES_VENTES, au lieu de CARRIERES_DESTINATAIRES.
+  Aucune adresse courriel ici : le dépôt est public.
 */
 
 export interface SectionDescription {
@@ -35,6 +40,8 @@ export interface Poste {
   actif: boolean;
   /** Facultative, format AAAA-MM-JJ. */
   dateLimite?: string;
+  /** Facultative. 'ventes' : envoi à CARRIERES_DESTINATAIRES_VENTES (voir plus haut). */
+  listeDestinataires?: 'ventes';
 }
 
 export const POSTES: Poste[] = [
@@ -149,6 +156,7 @@ export const POSTES: Poste[] = [
   },
   {
     slug: 'coordonnateur-premiers-contacts',
+    listeDestinataires: 'ventes',
     titre: 'Coordonnateur(trice) des premiers contacts',
     type: 'Temps plein',
     lieu: 'Brossard',
@@ -202,6 +210,7 @@ export const POSTES: Poste[] = [
   },
   {
     slug: 'conseiller-inscriptions',
+    listeDestinataires: 'ventes',
     titre: 'Conseiller(ère) aux inscriptions',
     type: 'Temps plein',
     lieu: 'Brossard',

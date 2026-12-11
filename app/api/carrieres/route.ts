@@ -10,6 +10,7 @@ import {
   validerCandidature,
   type ExtensionCv,
 } from '@/lib/carrieres';
+import type { Poste } from '@/data/postes';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -25,9 +26,23 @@ export const dynamic = 'force-dynamic';
  * Variables d'environnement (serveur seulement) :
  * - RESEND_API_KEY
  * - CARRIERES_DESTINATAIRES : adresses séparées par des virgules
+ * - CARRIERES_DESTINATAIRES_VENTES : idem, pour les postes marqués
+ *   `listeDestinataires: 'ventes'` dans data/postes.ts
  */
 
 const EXPEDITEUR = 'NEO Performance Carrières <carrieres@neoperformance.ca>';
+
+/** Variable d'environnement de chaque liste de destinataires particulière. */
+const VARIABLES_LISTES: Record<NonNullable<Poste['listeDestinataires']>, string> = {
+  ventes: 'CARRIERES_DESTINATAIRES_VENTES',
+};
+
+function listeAdresses(valeur: string | undefined): string[] {
+  return (valeur ?? '')
+    .split(',')
+    .map((a) => a.trim())
+    .filter(Boolean);
+}
 const FUSEAU = 'America/Toronto';
 
 /** Marge au-dessus des 4 Mo du CV pour les champs texte et l'enveloppe multipart. */
@@ -238,17 +253,22 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  const poste = ouverts.find((p) => p.slug === valeurs.poste)!;
+
   const cle = process.env.RESEND_API_KEY;
-  const destinataires = (process.env.CARRIERES_DESTINATAIRES ?? '')
-    .split(',')
-    .map((a) => a.trim())
-    .filter(Boolean);
+  let destinataires = listeAdresses(process.env.CARRIERES_DESTINATAIRES);
+  if (poste.listeDestinataires) {
+    const variable = VARIABLES_LISTES[poste.listeDestinataires];
+    const liste = listeAdresses(process.env[variable]);
+    // Variable absente : on se rabat sur la liste générale pour ne perdre aucune candidature.
+    if (liste.length > 0) destinataires = liste;
+    else console.error(`[carrieres] ${variable} manquante, envoi à CARRIERES_DESTINATAIRES`);
+  }
   if (!cle || destinataires.length === 0) {
     console.error('[carrieres] RESEND_API_KEY ou CARRIERES_DESTINATAIRES manquante');
     return refus(503, { message: MESSAGE_ECHEC });
   }
 
-  const poste = ouverts.find((p) => p.slug === valeurs.poste)!;
   const telephoneChiffres = chiffresTelephone(valeurs.telephone)!;
   const telephone = formaterTelephone(telephoneChiffres);
   const nomComplet = `${valeurs.prenom} ${valeurs.nom}`;
