@@ -81,7 +81,7 @@ export const POSTES: Poste[] = [
           'Poste permanent à temps plein, 40 heures par semaine',
           'Horaire de jour, du lundi au vendredi',
           'Rabais sur nos programmes et nos suppléments',
-          'Une petite équipe où votre contribution est reconnue',
+          'Une équipe où votre contribution est reconnue',
           'Des outils technologiques et d\'intelligence artificielle pour travailler plus efficacement',
         ],
       },
@@ -188,7 +188,7 @@ export const POSTES: Poste[] = [
         puces: [
           "Rémunération selon l'expérience",
           'Rabais sur nos programmes et nos suppléments',
-          'Une petite équipe où votre contribution est reconnue',
+          'Une équipe où votre contribution est reconnue',
           "Des outils technologiques et d'intelligence artificielle pour travailler plus efficacement",
         ],
       },
@@ -241,7 +241,7 @@ export const POSTES: Poste[] = [
         puces: [
           "Rémunération selon l'expérience",
           'Rabais sur nos programmes et nos suppléments',
-          'Une petite équipe où votre contribution est reconnue',
+          'Une équipe où votre contribution est reconnue',
           "Des outils technologiques et d'intelligence artificielle pour travailler plus efficacement",
         ],
       },
@@ -294,7 +294,7 @@ export const POSTES: Poste[] = [
         puces: [
           "Rémunération selon l'expérience",
           'Rabais sur nos programmes et nos suppléments',
-          'Une petite équipe où votre contribution est reconnue',
+          'Une équipe où votre contribution est reconnue',
           "Des outils technologiques et d'intelligence artificielle pour travailler plus efficacement",
         ],
       },
