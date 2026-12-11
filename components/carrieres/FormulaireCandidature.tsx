@@ -7,6 +7,7 @@ import {
   MAX_COURRIEL,
   MAX_NOM,
   MAX_SITUATION,
+  MAX_LIEN_VIDEO,
   MAX_TELEPHONE,
   TEXTE_CONSENTEMENT,
   validerCandidature,
@@ -29,6 +30,7 @@ const ORDRE: ChampCandidature[] = [
   'poste',
   'situation',
   'cv',
+  'video',
   'consentement',
 ];
 
@@ -59,6 +61,7 @@ export default function FormulaireCandidature({ posteInitial, postes }: Props) {
     courriel: '',
     poste: posteInitial,
     situation: '',
+    video: '',
     consentement: false,
   });
   const [cv, setCv] = useState<File | null>(null);
@@ -118,6 +121,7 @@ export default function FormulaireCandidature({ posteInitial, postes }: Props) {
     donnees.append('courriel', valeurs.courriel.trim());
     donnees.append('poste', valeurs.poste);
     donnees.append('situation', valeurs.situation.trim());
+    donnees.append('video', valeurs.video.trim());
     donnees.append('consentement', valeurs.consentement ? 'oui' : '');
     donnees.append(CHAMP_PIEGE, piege);
     donnees.append('cv', cv as File);
@@ -169,7 +173,7 @@ export default function FormulaireCandidature({ posteInitial, postes }: Props) {
     <form ref={formRef} onSubmit={soumettre} noValidate className="relative space-y-6">
       <div>
         <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">Votre candidature</h2>
-        <p className="text-gray-600">Tous les champs sont obligatoires.</p>
+        <p className="text-gray-600">Tous les champs sont obligatoires, sauf la vidéo de présentation.</p>
       </div>
 
       <div className="grid gap-6 sm:grid-cols-2">
@@ -314,6 +318,31 @@ export default function FormulaireCandidature({ posteInitial, postes }: Props) {
           PDF, DOC ou DOCX, 4 Mo au maximum.
         </p>
         <Erreur id="candidature-cv-erreur" message={erreurs.cv} />
+      </div>
+
+      <div>
+        <label htmlFor="candidature-video" className={classeLibelle}>
+          Vidéo de présentation <span className="font-normal text-gray-500">(facultatif)</span>
+        </label>
+        <p id="candidature-video-aide" className="mb-2 text-sm text-gray-500 leading-relaxed">
+          Ça nous aide beaucoup à sentir votre personnalité. Une à deux minutes suffisent :
+          présentez-vous et dites-nous pourquoi ce poste vous intéresse. Collez le lien de votre vidéo Loom,
+          YouTube (non répertoriée), Vimeo ou Google Drive (partagée avec « tous les utilisateurs disposant du lien »).
+        </p>
+        <input
+          id="candidature-video"
+          type="url"
+          inputMode="url"
+          autoComplete="url"
+          maxLength={MAX_LIEN_VIDEO}
+          placeholder="https://"
+          value={valeurs.video}
+          onChange={changer('video')}
+          aria-invalid={!!erreurs.video}
+          aria-describedby={aide('video', 'candidature-video-aide')}
+          className={classeChamp(erreurs.video)}
+        />
+        <Erreur id="candidature-video-erreur" message={erreurs.video} />
       </div>
 
       {/* Champ piège : invisible et hors de la navigation au clavier. Un humain le laisse vide. */}

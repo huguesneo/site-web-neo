@@ -6,6 +6,7 @@ import {
   chiffresTelephone,
   extensionCv,
   postesOuverts,
+  lienVideoValide,
   validerCandidature,
   type ExtensionCv,
 } from '@/lib/carrieres';
@@ -137,6 +138,8 @@ function corpsHtml(c: {
   telephoneChiffres: string;
   courriel: string;
   situation: string;
+  /** Lien déjà validé (http/https), ou null. */
+  video: string | null;
   recuLe: string;
 }): string {
   const e = echapperHtml;
@@ -159,6 +162,11 @@ function corpsHtml(c: {
       )}${ligne('Courriel', `<a href="mailto:${e(c.courriel)}" style="color:#007F78;">${e(c.courriel)}</a>`)}${ligne(
         'Une situation où la personne a réglé un problème par elle-même',
         `<div style="white-space:pre-wrap;">${e(c.situation)}</div>`,
+      )}${ligne(
+        'Vidéo de présentation',
+        c.video
+          ? `<a href="${e(c.video)}" style="color:#007F78;word-break:break-all;">${e(c.video)}</a>`
+          : '<span style="color:#6B7280;">Aucune</span>',
       )}${ligne('Reçue le', e(c.recuLe))}
       </table>
       <p style="margin:0;padding:16px;font-size:13px;color:#6B7280;">Le CV est en pièce jointe. Répondre à ce courriel écrit directement à la personne candidate.</p>
@@ -198,6 +206,7 @@ export async function POST(req: NextRequest) {
     courriel: uneLigne(champTexte(donnees, 'courriel')).toLowerCase(),
     poste: uneLigne(champTexte(donnees, 'poste')),
     situation: plusieursLignes(champTexte(donnees, 'situation')),
+    video: uneLigne(champTexte(donnees, 'video')),
     consentement: champTexte(donnees, 'consentement') === 'oui',
   };
   const fichier = donnees.get('cv');
@@ -268,6 +277,7 @@ export async function POST(req: NextRequest) {
         telephoneChiffres,
         courriel: valeurs.courriel,
         situation: valeurs.situation,
+        video: lienVideoValide(valeurs.video),
         recuLe,
       }),
       attachments: [
