@@ -58,6 +58,10 @@ const Inner = forwardRef<StripeCardFormHandle>(function Inner(_props, ref) {
         clientSecret: data.clientSecret,
         redirect: 'if_required',
         confirmParams: {
+          // Exigée par Stripe avec le paiement automatique, même avec redirect: 'if_required'.
+          // Jamais utilisée en pratique : le serveur interdit les moyens qui redirigent
+          // (allow_redirects: 'never'), la carte et la 3-D Secure restent sur la page.
+          return_url: `${window.location.origin}/checkout`,
           payment_method_data: {
             billing_details: { name: fullName, email: customer.email, phone: customer.phone },
           },
