@@ -8,6 +8,7 @@ import Section from '../components/Section';
 import { isDigitalProduct } from '../constants';
 import { CLINIC_ADDRESS, CLINIC_HOURS_LABEL, PICKUP_SHIPPING_TITLE, pickupReadyMessage } from '../lib/pickup';
 import { altProduit } from '../lib/marques';
+import StripeCardForm, { type StripeCardFormHandle } from '../components/checkout/StripeCardForm';
 
 // ─── Moneris Hosted Tokenization (iframe sécurisée) ─────────────────────────────
 const HT_IS_PROD = process.env.NEXT_PUBLIC_MONERIS_ENV === 'prod';
@@ -152,6 +153,18 @@ const Checkout: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [orderInfo, setOrderInfo] = useState<{ orderId: number; total: number; giftApplied?: number; pickup?: boolean } | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  // Fournisseur de paiement actif (interrupteur serveur PAYMENT_PROVIDER). null = en chargement.
+  const [provider, setProvider] = useState<'moneris' | 'stripe' | null>(null);
+  const stripeRef = useRef<StripeCardFormHandle | null>(null);
+  useEffect(() => {
+    let mounted = true;
+    fetch('/api/checkout/provider', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => { if (mounted) setProvider(d?.provider === 'stripe' ? 'stripe' : 'moneris'); })
+      .catch(() => { if (mounted) setProvider('moneris'); });
+    return () => { mounted = false; };
+  }, []);
+  const providerName = provider === 'stripe' ? 'Stripe' : 'Moneris';
   // Contexte de la commande en cours, lu par le gestionnaire de message de l'iframe
   const pendingRef = useRef<{
     orderId: number;
@@ -302,7 +315,7 @@ const Checkout: React.FC = () => {
               <ShieldCheck size={13} className="text-neo" /> Chiffrement SSL
             </span>
             <span className="flex items-center gap-1.5">
-              <Lock size={12} className="text-neo" /> Moneris sécurisé
+              <Lock size={12} className="text-neo" /> {providerName} sécurisé
             </span>
             {!orderInfo.pickup && (
               <span className="flex items-center gap-1.5">
@@ -356,7 +369,7 @@ const Checkout: React.FC = () => {
     e.preventDefault();
     // Le Profile ID Moneris n'est requis que si un paiement bancaire est nécessaire
     // (une commande entièrement couverte par une carte-cadeau s'en passe).
-    if (!HT_PROFILE_ID && cardFormNeeded) {
+    if (provider !== 'stripe' && !HT_PROFILE_ID && cardFormNeeded) {
       setErrorMsg('Configuration de paiement incomplète (Profile ID Moneris manquant).');
       setStatus('error');
       return;
@@ -364,6 +377,16 @@ const Checkout: React.FC = () => {
     setStatus('loading');
     setErrorMsg('');
     finalizedRef.current = false;
+
+    // Stripe : on valide la carte AVANT de créer la commande (carte incomplète = aucune commande).
+    if (provider === 'stripe' && cardFormNeeded) {
+      const cardError = await stripeRef.current?.validate();
+      if (cardError) {
+        setErrorMsg(cardError);
+        setStatus('error');
+        return;
+      }
+    }
 
     const billing = {
       first_name: form.firstName,
@@ -446,6 +469,21 @@ const Checkout: React.FC = () => {
         throw new Error(
           `Il reste ${authoritativeTotal.toFixed(2)} $ à payer par carte bancaire. Entre les informations de ta carte, puis confirme de nouveau.`,
         );
+      }
+
+      // 2b-Stripe) Paiement sur place avec le formulaire Stripe (le serveur relit le montant).
+      if (provider === 'stripe') {
+        const result = await stripeRef.current?.pay({
+          orderId,
+          customer: { firstName: form.firstName, lastName: form.lastName, email: form.email, phone: form.phone },
+          amountCents: Math.round(authoritativeTotal * 100) - Math.round(serverGiftApplied * 100),
+        });
+        if (!result) throw new Error('Le paiement a échoué. Réessaie.');
+        if (result.approved === false) throw new Error(result.error || 'Le paiement a échoué. Réessaie.');
+        clearCart();
+        setOrderInfo({ orderId, total: authoritativeTotal, giftApplied: serverGiftApplied, pickup: isPickup });
+        setStatus('success');
+        return;
       }
 
       // 2b) Mémoriser le contexte puis demander à l'iframe de tokeniser la carte.
@@ -568,15 +606,21 @@ const Checkout: React.FC = () => {
                 {cardFormNeeded ? (
                   <>
                     <p className="text-xs text-gray-500 mb-4 flex items-center gap-1.5">
-                      <Lock size={13} className="text-neo" /> Tes informations de carte sont saisies dans un formulaire sécurisé Moneris et ne transitent jamais par nos serveurs.
+                      <Lock size={13} className="text-neo" /> Tes informations de carte sont saisies dans un formulaire sécurisé {providerName} et ne transitent jamais par nos serveurs.
                     </p>
-                    <iframe
-                      ref={iframeRef}
-                      title="Paiement sécurisé Moneris"
-                      src={HT_IFRAME_SRC}
-                      scrolling="no"
-                      className="w-full h-[290px] border-0 bg-transparent"
-                    />
+                    {provider === 'stripe' ? (
+                      <StripeCardForm ref={stripeRef} estimatedCents={Math.round(totalToPay * 100)} />
+                    ) : provider === 'moneris' ? (
+                      <iframe
+                        ref={iframeRef}
+                        title="Paiement sécurisé Moneris"
+                        src={HT_IFRAME_SRC}
+                        scrolling="no"
+                        className="w-full h-[290px] border-0 bg-transparent"
+                      />
+                    ) : (
+                      <div className="h-[120px] flex items-center justify-center text-gray-400"><Loader2 className="animate-spin" size={22} /></div>
+                    )}
                   </>
                 ) : (
                   <div className="flex items-center gap-3 bg-green-50 border border-green-200 rounded-xl p-4 text-green-700 mt-3">
@@ -786,7 +830,7 @@ const Checkout: React.FC = () => {
                 </button>
 
                 <p className="mt-3 text-center text-xs text-gray-400 flex items-center justify-center gap-1">
-                  <ShieldCheck size={13} /> Paiement sécurisé par Moneris
+                  <ShieldCheck size={13} /> Paiement sécurisé par {providerName}
                 </p>
               </div>
             </div>
