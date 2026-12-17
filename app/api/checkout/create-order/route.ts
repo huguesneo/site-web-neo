@@ -5,6 +5,7 @@ import { fetchCouponByCode, priceCartLines, evaluateCoupon, emailAllowed, perUse
 import { normalizeGiftCardNumber, fetchGiftCardByNumber, isExpired, GC_META_NUMBER, GC_META_ID, GC_META_AMOUNT } from '../../../../lib/gift-card';
 import { cancelOrderWithNote, describeWcError } from '../../../../lib/order-notes';
 import { PICKUP_META_KEY, PICKUP_SHIPPING_TITLE } from '../../../../lib/pickup';
+import { paymentMethodFor, resolveProvider } from '../../../../lib/payments/provider';
 import { computeDeuxiemeA50, isPromoDeuxiemeActive, isPromoExcludedProductId, promoDeuxiemeWins, PROMO_DEUXIEME_NOM } from '../../../../lib/promo-deuxieme-50';
 
 /**
@@ -572,12 +573,12 @@ export async function POST(req: NextRequest) {
   // Cueillette en clinique : mode d'expédition dédié (visible dans l'admin, le bon de
   // préparation et les courriels) + meta lue par le snippet WordPress des courriels.
   const pickup = body.pickup === true;
+  const provider = resolveProvider(process.env.PAYMENT_PROVIDER);
 
   const orderData: Record<string, unknown> = {
     status: 'pending',
     currency: 'CAD',
-    payment_method: 'moneris',
-    payment_method_title: 'Moneris',
+    ...paymentMethodFor(provider),
     ...(wpCustomerId ? { customer_id: wpCustomerId } : {}),
     billing: body.billing ?? {},
     shipping: body.shipping ?? {},
@@ -712,7 +713,7 @@ export async function POST(req: NextRequest) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            note: `Carte-cadeau ${giftCard.number} appliquée : ${giftCardApplied.toFixed(2)} $ sur le total de ${order.total} $. Le reste (${(parseFloat(order.total) - giftCardApplied).toFixed(2)} $) est encaissé par Moneris ; la carte est débitée automatiquement au paiement.`,
+            note: `Carte-cadeau ${giftCard.number} appliquée : ${giftCardApplied.toFixed(2)} $ sur le total de ${order.total} $. Le reste (${(parseFloat(order.total) - giftCardApplied).toFixed(2)} $) est encaissé par ${provider === 'stripe' ? 'Stripe' : 'Moneris'} ; la carte est débitée automatiquement au paiement.`,
             customer_note: false,
           }),
         }).catch(() => { /* non bloquant */ });

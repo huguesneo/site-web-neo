@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
-import { fetchGiftCardByNumber, adjustGiftCardBalance, readGiftCardMeta, GC_META_DEBITED } from '../../../../lib/gift-card';
-import { paidStatusFor } from '../../../../lib/paid-status';
 import { addOrderNote, cancelOrderWithNote } from '../../../../lib/order-notes';
+import { getAuthoritativeOrder, prepareGiftCard, finalizePaidOrder, type WcOrder } from '../../../../lib/payments/finalize';
 
 /**
  * Route serveur — encaisse un paiement via la NOUVELLE API Moneris.
@@ -59,59 +58,6 @@ interface PaymentBody {
   };
 }
 
-function wc(path: string): string {
-  const u = new URL(`${WC_BASE}/wp-json/wc/v3${path}`);
-  u.searchParams.set('consumer_key', WC_KEY as string);
-  u.searchParams.set('consumer_secret', WC_SECRET as string);
-  return u.toString();
-}
-
-/**
- * Lit la commande WooCommerce et renvoie le montant AUTORITATIF en cents
- * (prix réels + taxes + rabais, calculés par WooCommerce) + la commande
- * elle-même (pour lire les meta carte-cadeau). Refuse une commande déjà
- * payée. Ne renvoie jamais un montant venant du client.
- */
-async function getAuthoritativeOrder(orderId: string | number): Promise<{ amountCents: number; order: Record<string, unknown> }> {
-  const res = await fetch(wc(`/orders/${encodeURIComponent(String(orderId))}`));
-  if (!res.ok) throw new Error(`Commande introuvable (${res.status}).`);
-  const order = await res.json();
-
-  if (order?.date_paid || order?.status === 'processing' || order?.status === 'completed') {
-    throw new Error('Cette commande est déjà payée.');
-  }
-  const total = parseFloat(order?.total);
-  if (!Number.isFinite(total) || total <= 0) {
-    throw new Error('Total de commande invalide.');
-  }
-  return { amountCents: Math.round(total * 100), order };
-}
-
-/**
- * Marque la commande WooCommerce comme payée (côté serveur). Le statut vient de
- * paidStatusFor : « completed » si la commande ne contient que des cartes-cadeaux
- * (déclenche la génération PW Gift Cards + courriel), sinon « processing ».
- */
-async function markOrderPaid(orderId: string | number, transactionId: string, status: 'completed' | 'processing'): Promise<boolean> {
-  // Le paiement est DÉJÀ encaissé : on ne renvoie jamais d'erreur au client ici.
-  // Un échec laisserait la commande « en attente » alors que le client a payé —
-  // on réessaie une fois, puis on le signale clairement (log + note admin).
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    const res = await fetch(wc(`/orders/${encodeURIComponent(String(orderId))}`), {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status, set_paid: true, transaction_id: transactionId }),
-    }).catch(() => null);
-    if (res?.ok) return true;
-    console.error(`[MONERIS] Statut payé NON enregistré sur #${orderId} (essai ${attempt}) — HTTP ${res?.status ?? 'réseau'} — paiement ${transactionId}`);
-  }
-  await addOrderNote(
-    orderId,
-    `⚠️ PAIEMENT MONERIS APPROUVÉ (${transactionId || 'id inconnu'}) mais le statut de la commande n’a pas pu être mis à jour automatiquement. À passer manuellement en « ${status === 'completed' ? 'Terminée' : 'En cours'} ».`,
-  );
-  return false;
-}
-
 async function getAccessToken(): Promise<string> {
   const res = await fetch(`${API_HOST}/oauth2/token`, {
     method: 'POST',
@@ -159,7 +105,7 @@ export async function POST(req: NextRequest) {
   // Montant relu depuis WooCommerce — jamais celui du navigateur. Fail-closed :
   // si on ne peut pas obtenir un total fiable, on n'encaisse rien.
   let amountCents: number;
-  let wcOrder: Record<string, unknown>;
+  let wcOrder: WcOrder;
   try {
     ({ amountCents, order: wcOrder } = await getAuthoritativeOrder(orderId));
   } catch (e) {
@@ -169,41 +115,13 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Carte-cadeau appliquée à la commande (paiement fractionné) : le montant
-  // encaissé par Moneris = total WooCommerce − montant carte-cadeau. On revérifie
-  // le solde MAINTENANT (il a pu être dépensé entre la création de la commande et
-  // le paiement). La carte n'est débitée qu'APRÈS l'approbation Moneris — jamais
-  // avant, pour ne pas laisser de débit orphelin si le client abandonne.
-  const gc = readGiftCardMeta(wcOrder as { meta_data?: Array<{ key: string; value: unknown }> });
-  if (gc) {
-    amountCents -= Math.round(gc.amount * 100);
-    if (amountCents <= 0) {
-      // Commande entièrement couverte par la carte → c'est la route
-      // /api/checkout/complete-free-order qui doit la finaliser, sans Moneris.
-      return NextResponse.json({ error: 'Cette commande est entièrement couverte par la carte-cadeau.' }, { status: 400 });
-    }
+  // Carte-cadeau (paiement fractionné) : montant encaissé = total − carte-cadeau,
+  // solde revérifié maintenant ; la carte n'est débitée qu'APRÈS l'approbation.
+  const prep = await prepareGiftCard(orderId, wcOrder, amountCents);
+  if (prep.ok === false) {
+    return NextResponse.json({ error: prep.error }, { status: prep.status });
   }
-  if (gc && !gc.debited) {
-    const card = await fetchGiftCardByNumber(gc.number);
-    if (card === undefined) {
-      return NextResponse.json(
-        { error: 'Impossible de vérifier la carte-cadeau. Réessayez dans un instant.' },
-        { status: 502 },
-      );
-    }
-    if (!card || !card.active || card.balance + 0.005 < gc.amount) {
-      // Le solde ne couvre plus le montant promis → on annule la commande (le
-      // client devra recommencer ; son code promo est libéré par l'annulation).
-      await cancelOrderWithNote(
-        orderId,
-        `Paiement non tenté : la carte-cadeau ${gc.number} ne couvre plus ${gc.amount.toFixed(2)} $ (solde actuel : ${card ? card.balance.toFixed(2) : 'introuvable'} $${card && !card.active ? ', carte désactivée' : ''}). Commande annulée automatiquement.`,
-      );
-      return NextResponse.json(
-        { error: 'Le solde de la carte-cadeau a changé depuis l’ajout au panier. Recommence ta commande.' },
-        { status: 402 },
-      );
-    }
-  }
+  amountCents = prep.amountCents;
 
   // Vrai dès que la demande de paiement part chez Moneris : au-delà, un échec
   // technique est AMBIGU (le paiement a pu passer) et le client ne doit pas
@@ -325,34 +243,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Paiement approuvé → on débite la carte-cadeau (si présente), puis on
-    // marque la commande payée. Si le débit échoue malgré le solde vérifié
-    // plus haut (cas très rare), on n'annule PAS le paiement déjà encaissé :
-    // on trace l'échec sur la commande pour correction manuelle dans l'admin.
-    if (gc && !gc.debited) {
-      const debited = await adjustGiftCardBalance(gc.id, -gc.amount, `Commande #${orderId} — neoperformance.ca`);
-      await fetch(wc(`/orders/${encodeURIComponent(String(orderId))}`), {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          meta_data: [{ key: GC_META_DEBITED, value: debited ? 'yes' : 'ECHEC-A-DEBITER-MANUELLEMENT' }],
-        }),
-      }).catch(() => { /* non bloquant */ });
-      if (!debited) {
-        console.error(`[GIFT-CARD] Débit ÉCHOUÉ pour la commande #${orderId} — carte ${gc.number}, montant ${gc.amount.toFixed(2)} $. À débiter manuellement.`);
-      }
-    }
-
     const ok = data as {
       paymentId?: string;
       transactionDetails?: { authorizationCode?: string };
       amount?: { amount?: number };
     };
-    await markOrderPaid(orderId, ok.paymentId ?? '', paidStatusFor(wcOrder.line_items));
-    await addOrderNote(
+    await finalizePaidOrder({
       orderId,
-      `Paiement Moneris approuvé : ${((ok?.amount?.amount ?? amountCents) / 100).toFixed(2)} $ — paiement ${ok.paymentId ?? 'id inconnu'}${ok?.transactionDetails?.authorizationCode ? `, autorisation ${ok.transactionDetails.authorizationCode}` : ''}.`,
-    );
+      order: wcOrder,
+      transactionId: ok.paymentId ?? '',
+      providerLabel: 'Moneris',
+      amountCents: ok?.amount?.amount ?? amountCents,
+      detail: ok?.transactionDetails?.authorizationCode ? `, autorisation ${ok.transactionDetails.authorizationCode}` : '',
+    });
 
     return NextResponse.json({
       approved: true,
