@@ -109,7 +109,8 @@ const StripeCardForm = forwardRef<StripeCardFormHandle, { estimatedCents: number
         mode: 'payment',
         currency: 'cad',
         amount: Math.max(50, estimatedCents), // minimum Stripe : 0,50 $
-        paymentMethodTypes: ['card'],
+        // Pas de paymentMethodTypes : Stripe refuse un formulaire à liste fixe avec un
+        // paiement créé en mode « automatique » (voir app/api/stripe/payment-intent).
         locale: 'fr-CA',
         appearance: { theme: 'stripe', variables: { borderRadius: '12px' } },
       }}
