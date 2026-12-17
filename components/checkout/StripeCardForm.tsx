@@ -87,7 +87,8 @@ const Inner = forwardRef<StripeCardFormHandle>(function Inner(_props, ref) {
     },
   }));
 
-  return <PaymentElement options={{ layout: 'tabs' }} />;
+  // Sans la section facultative « Enregistrer mes informations » (Stripe Link).
+  return <PaymentElement options={{ layout: 'tabs', wallets: { link: 'never' } }} />;
 });
 
 /*
