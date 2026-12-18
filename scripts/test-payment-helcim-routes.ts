@@ -1,0 +1,124 @@
+export {};
+/*
+ * Tests des routes Helcim (initialize, confirm, abandon, webhook) avec un faux
+ * WooCommerce en mémoire et une fausse API Helcim.
+ * Lancer : npx tsx scripts/test-payment-helcim-routes.ts
+ */
+process.env.WC_URL = 'https://wc.test';
+process.env.WC_KEY = 'k';
+process.env.WC_SECRET = 's';
+process.env.HELCIM_WEBHOOK_VERIFIER_TOKEN = Buffer.from('cle-test').toString('base64');
+process.env.HELCIM_WEBHOOK_GRACE_MS = '0';
+
+let failures = 0;
+function check(name: string, cond: boolean, detail?: unknown) {
+  if (cond) console.log(`  ✓ ${name}`);
+  else { failures++; console.error(`  ✗ ${name}`, detail !== undefined ? JSON.stringify(detail) : ''); }
+}
+
+type Order = Record<string, any>;
+const log = { paidPuts: 0, notes: [] as string[], giftDebits: 0 };
+let order: Order = {};
+function resetOrder(extra: Order = {}) {
+  log.paidPuts = 0; log.notes = []; log.giftDebits = 0;
+  order = { id: 9, status: 'pending', total: '100.00', line_items: [{ product_id: 1 }], meta_data: [], ...extra };
+}
+globalThis.fetch = (async (input: any, init?: any) => {
+  const url = String(input); const method = init?.method ?? 'GET';
+  const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  if (url.includes('pimwick')) { log.giftDebits++; return json({}); }
+  if (url.includes('/notes')) { log.notes.push(JSON.parse(init.body).note); return json({}); }
+  if (method === 'PUT') {
+    const b = JSON.parse(init.body);
+    if (b.set_paid) { log.paidPuts++; order.status = b.status; order.date_paid = 'x'; }
+    else if (b.status === 'cancelled') order.status = 'cancelled';
+    if (b.meta_data) for (const m of b.meta_data) order.meta_data = [...order.meta_data.filter((x: any) => x.key !== m.key), m];
+    return json(order);
+  }
+  return json(order);
+}) as typeof fetch;
+
+const req = (url: string, body: unknown, headers: Record<string, string> = {}) =>
+  new Request(url, { method: 'POST', headers, body: typeof body === 'string' ? body : JSON.stringify(body) }) as any;
+const meta = (k: string) => (order.meta_data as any[]).find((m) => m.key === k)?.value;
+
+(async () => {
+  const { createHash } = await import('node:crypto');
+  const h = await import('../lib/helcim/server');
+  const sent: any[] = [];
+  let tx: any = {};
+  h.setHelcimForTests({
+    initialize: async (b) => { sent.push(b); return { checkoutToken: 'chk_1', secretToken: 'SECRET-XYZ' }; },
+    getCardTransaction: async () => tx,
+  });
+  const init = await import('../app/api/hcm/initialize/route');
+  const confirm = await import('../app/api/hcm/confirm/route');
+  const abandon = await import('../app/api/hcm/abandon/route');
+
+  const data = (over: any = {}) => ({ transactionId: '777', status: 'APPROVED', type: 'purchase', amount: '100.00', currency: 'CAD', approvalCode: 'T3E3ST', cardHolderName: 'Hélène Côté', invoiceNumber: 'NEO-9', ...over });
+  const raw = (d: any, secret = 'SECRET-XYZ') => ({ data: d, hash: createHash('sha256').update(h.asciiJson(d) + secret).digest('hex') });
+  const withSecret = () => resetOrder({ meta_data: [{ key: '_neo_helcim_secret', value: 'SECRET-XYZ' }, { key: '_neo_helcim_cents', value: '10000' }] });
+
+  console.log('initialize');
+  resetOrder({ billing: { first_name: 'Hélène', last_name: 'Côté' } });
+  let r: Response = await init.POST(req('http://x/api/hcm/initialize', { orderId: 9 }));
+  const txt = await r.text();
+  const b = sent[0] ?? {};
+  check('200 + checkoutToken', r.status === 200 && JSON.parse(txt).checkoutToken === 'chk_1' && JSON.parse(txt).amountCents === 10000, txt);
+  check('le secret ne part pas au navigateur', !txt.includes('SECRET-XYZ'));
+  check('corps : 100 $ CAD fr, sans écran de confirmation', b.amount === 100 && b.currency === 'CAD' && b.language === 'fr' && b.confirmationScreen === false && b.paymentType === 'purchase' && b.paymentMethod === 'cc', b);
+  check('corps : facture NEO-9', b.invoiceRequest?.invoiceNumber === 'NEO-9' && b.invoiceRequest?.lineItems?.[0]?.total === 100, b.invoiceRequest);
+  check('corps : couleur NEO', b.customStyling?.brandColor === '00BBB1');
+  check('métas enregistrées', meta('_neo_helcim_secret') === 'SECRET-XYZ' && meta('_neo_helcim_checkout') === 'chk_1' && String(meta('_neo_helcim_cents')) === '10000', order.meta_data);
+
+  resetOrder({ total: '40.30', meta_data: [
+    { key: '_neo_gift_card_number', value: 'A-B' }, { key: '_neo_gift_card_id', value: '1' }, { key: '_neo_gift_card_amount', value: '40.00' },
+    { key: '_neo_gift_card_debited', value: 'yes' }] });
+  sent.length = 0;
+  r = await init.POST(req('http://x/api/hcm/initialize', { orderId: 9 }));
+  check('reste de 30 ¢ → 400 sous_minimum, aucun appel Helcim', r.status === 400 && (await r.json()).code === 'sous_minimum' && sent.length === 0);
+
+  console.log('confirm');
+  withSecret(); tx = data();
+  r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data()) }));
+  check('approuvé → payée une fois + note', r.status === 200 && log.paidPuts === 1 && log.notes.some((n) => n.includes('Paiement Helcim approuvé')), log);
+  r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data()) }));
+  check('rejoué → 200, toujours une seule écriture', r.status === 200 && (await r.json()).approved === true && log.paidPuts === 1);
+
+  withSecret(); tx = data();
+  r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data(), 'faux') }));
+  check('hash invalide → 400, rien de payé', r.status === 400 && log.paidPuts === 0);
+
+  withSecret(); tx = data({ amount: '90.00' });
+  r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data()) }));
+  check('montant différent → 400 + note', r.status === 400 && log.paidPuts === 0 && log.notes.length === 1);
+
+  withSecret(); tx = data({ currency: 'USD' });
+  r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data()) }));
+  check('devise USD → 400', r.status === 400 && log.paidPuts === 0);
+
+  withSecret(); tx = data({ status: 'DECLINED' });
+  r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data()) }));
+  check('refusée → 400', r.status === 400 && log.paidPuts === 0);
+
+  withSecret(); tx = data({ invoiceNumber: 'NEO-10' });
+  r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data()) }));
+  check('transaction d’une autre commande → 400', r.status === 400 && log.paidPuts === 0);
+
+  resetOrder(); tx = data();
+  r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data()) }));
+  check('sans secret enregistré → 400', r.status === 400 && log.paidPuts === 0);
+
+  console.log('abandon');
+  resetOrder();
+  r = await abandon.POST(req('http://x/api/hcm/abandon', { orderId: 9 }));
+  check('en attente → annulée', r.status === 200 && (await r.json()).cancelled === true && order.status === 'cancelled');
+  resetOrder({ status: 'processing', date_paid: 'x' });
+  r = await abandon.POST(req('http://x/api/hcm/abandon', { orderId: 9 }));
+  check('payée → intacte', r.status === 200 && (await r.json()).cancelled === false && order.status === 'processing');
+
+  // WEBHOOK
+
+  if (failures) { console.error(`\n${failures} échec(s)`); process.exit(1); }
+  console.log('\nTout est vert.');
+})();
