@@ -117,7 +117,53 @@ const meta = (k: string) => (order.meta_data as any[]).find((m) => m.key === k)?
   r = await abandon.POST(req('http://x/api/hcm/abandon', { orderId: 9 }));
   check('payée → intacte', r.status === 200 && (await r.json()).cancelled === false && order.status === 'processing');
 
-  // WEBHOOK
+  console.log('webhook');
+  const { createHmac } = await import('node:crypto');
+  const hook = await import('../app/api/hcm/webhook/route');
+  const token = process.env.HELCIM_WEBHOOK_VERIFIER_TOKEN as string;
+  const send = (payload: unknown, bad = false) => {
+    const body = JSON.stringify(payload);
+    const sig = createHmac('sha256', Buffer.from(token, 'base64')).update(`msg_1.1716412291.${body}`).digest('base64');
+    return hook.POST(req('http://x/api/hcm/webhook', body, {
+      'webhook-id': 'msg_1', 'webhook-timestamp': '1716412291', 'webhook-signature': `v1,${bad ? 'AAAA' + sig.slice(4) : sig}`,
+    }));
+  };
+  const ev = { id: '777', type: 'cardTransaction' };
+
+  resetOrder(); tx = data();
+  r = await send(ev, true);
+  check('signature invalide → 401', r.status === 401 && log.paidPuts === 0);
+
+  resetOrder(); tx = data();
+  r = await send({ data: {}, type: 'terminalCancel' });
+  check('terminalCancel → 200, rien', r.status === 200 && log.paidPuts === 0 && log.notes.length === 0);
+
+  resetOrder(); tx = data();
+  r = await send(ev);
+  check('approuvée NEO-9 → payée', r.status === 200 && log.paidPuts === 1 && order.status === 'processing');
+  r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data()) }));
+  check('webhook puis confirm → une seule écriture, une note', r.status === 200 && log.paidPuts === 1 && log.notes.filter((n) => n.includes('approuvé')).length === 1 && log.giftDebits <= 1);
+
+  resetOrder({ status: 'cancelled' }); tx = data();
+  r = await send(ev);
+  check('commande annulée → remise payée + ALERTE', r.status === 200 && log.paidPuts === 1 && log.notes.some((n) => n.includes('ALERTE')), log.notes);
+
+  resetOrder(); tx = data({ invoiceNumber: 'INV0001' });
+  r = await send(ev);
+  check('facture sans NEO- → 200, rien', r.status === 200 && log.paidPuts === 0 && log.notes.length === 0);
+
+  resetOrder(); tx = data({ type: 'refund' });
+  r = await send(ev);
+  check('remboursement → 200, rien', r.status === 200 && log.paidPuts === 0 && log.notes.length === 0);
+
+  resetOrder(); tx = data({ amount: '90.00' });
+  r = await send(ev);
+  check('montant différent → 200, pas payée, note ALERTE', r.status === 200 && log.paidPuts === 0 && log.notes.some((n) => n.includes('ALERTE')));
+
+  const saved = process.env.HELCIM_WEBHOOK_VERIFIER_TOKEN; delete process.env.HELCIM_WEBHOOK_VERIFIER_TOKEN;
+  r = await send(ev);
+  check('jeton vérificateur absent → 500', r.status === 500);
+  process.env.HELCIM_WEBHOOK_VERIFIER_TOKEN = saved;
 
   if (failures) { console.error(`\n${failures} échec(s)`); process.exit(1); }
   console.log('\nTout est vert.');
