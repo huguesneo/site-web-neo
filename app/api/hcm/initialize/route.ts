@@ -3,7 +3,7 @@ import { getAuthoritativeOrder, prepareGiftCard } from '../../../../lib/payments
 import { cardAmountCents } from '../../../../lib/payments/amounts';
 import { readGiftCardMeta } from '../../../../lib/gift-card';
 import { getHelcim, invoiceFor } from '../../../../lib/helcim/server';
-import { HELCIM_META, writeMeta } from '../../../../lib/helcim/order';
+import { HELCIM_META, readMeta, writeMeta } from '../../../../lib/helcim/order';
 
 /**
  * Ouvre une session HelcimPay.js pour une commande. Le montant vient de
@@ -33,6 +33,15 @@ export async function POST(req: NextRequest) {
     ({ amountCents: totalCents, order } = await getAuthoritativeOrder(orderId));
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Montant de commande indisponible.' }, { status: 400 });
+  }
+
+  // Seulement une commande Helcim en attente, et une seule session par commande :
+  // un tiers ne peut pas écraser le secret d'un paiement en cours.
+  if ((order as { payment_method?: string }).payment_method !== 'helcim' || order.status !== 'pending') {
+    return NextResponse.json({ error: 'Cette commande ne peut pas être payée par Helcim.' }, { status: 400 });
+  }
+  if (readMeta(order, HELCIM_META.checkout)) {
+    return NextResponse.json({ error: 'Un paiement est déjà ouvert pour cette commande. Recharge la page pour recommencer.' }, { status: 409 });
   }
 
   const gc = readGiftCardMeta(order as { meta_data?: Array<{ key: string; value: unknown }> });

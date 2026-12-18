@@ -47,9 +47,10 @@ const meta = (k: string) => (order.meta_data as any[]).find((m) => m.key === k)?
   const h = await import('../lib/helcim/server');
   const sent: any[] = [];
   let tx: any = {};
+  let txError: Error | null = null;
   h.setHelcimForTests({
     initialize: async (b) => { sent.push(b); return { checkoutToken: 'chk_1', secretToken: 'SECRET-XYZ' }; },
-    getCardTransaction: async () => tx,
+    getCardTransaction: async () => { if (txError) throw txError; return tx; },
   });
   const init = await import('../app/api/hcm/initialize/route');
   const confirm = await import('../app/api/hcm/confirm/route');
@@ -57,10 +58,10 @@ const meta = (k: string) => (order.meta_data as any[]).find((m) => m.key === k)?
 
   const data = (over: any = {}) => ({ transactionId: '777', status: 'APPROVED', type: 'purchase', amount: '100.00', currency: 'CAD', approvalCode: 'T3E3ST', cardHolderName: 'Hélène Côté', invoiceNumber: 'NEO-9', ...over });
   const raw = (d: any, secret = 'SECRET-XYZ') => ({ data: d, hash: createHash('sha256').update(h.asciiJson(d) + secret).digest('hex') });
-  const withSecret = () => resetOrder({ meta_data: [{ key: '_neo_helcim_secret', value: 'SECRET-XYZ' }, { key: '_neo_helcim_cents', value: '10000' }] });
+  const withSecret = (extra: any = {}) => resetOrder({ payment_method: 'helcim', meta_data: [{ key: '_neo_helcim_secret', value: 'SECRET-XYZ' }, { key: '_neo_helcim_checkout', value: 'chk_1' }, { key: '_neo_helcim_cents', value: '10000' }], ...extra });
 
   console.log('initialize');
-  resetOrder({ billing: { first_name: 'Hélène', last_name: 'Côté' } });
+  resetOrder({ payment_method: 'helcim', billing: { first_name: 'Hélène', last_name: 'Côté' } });
   let r: Response = await init.POST(req('http://x/api/hcm/initialize', { orderId: 9 }));
   const txt = await r.text();
   const b = sent[0] ?? {};
@@ -71,12 +72,19 @@ const meta = (k: string) => (order.meta_data as any[]).find((m) => m.key === k)?
   check('corps : couleur NEO', b.customStyling?.brandColor === '00BBB1');
   check('métas enregistrées', meta('_neo_helcim_secret') === 'SECRET-XYZ' && meta('_neo_helcim_checkout') === 'chk_1' && String(meta('_neo_helcim_cents')) === '10000', order.meta_data);
 
-  resetOrder({ total: '40.30', meta_data: [
+  resetOrder({ payment_method: 'helcim', total: '40.30', meta_data: [
     { key: '_neo_gift_card_number', value: 'A-B' }, { key: '_neo_gift_card_id', value: '1' }, { key: '_neo_gift_card_amount', value: '40.00' },
     { key: '_neo_gift_card_debited', value: 'yes' }] });
   sent.length = 0;
   r = await init.POST(req('http://x/api/hcm/initialize', { orderId: 9 }));
   check('reste de 30 ¢ → 400 sous_minimum, aucun appel Helcim', r.status === 400 && (await r.json()).code === 'sous_minimum' && sent.length === 0);
+
+  resetOrder({ payment_method: 'stripe' }); sent.length = 0;
+  r = await init.POST(req('http://x/api/hcm/initialize', { orderId: 9 }));
+  check('commande non Helcim → 400, aucun appel', r.status === 400 && sent.length === 0);
+  withSecret(); sent.length = 0;
+  r = await init.POST(req('http://x/api/hcm/initialize', { orderId: 9 }));
+  check('session déjà ouverte → 409, secret intact', r.status === 409 && sent.length === 0 && meta('_neo_helcim_secret') === 'SECRET-XYZ');
 
   console.log('confirm');
   withSecret(); tx = data();
@@ -85,9 +93,12 @@ const meta = (k: string) => (order.meta_data as any[]).find((m) => m.key === k)?
   r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data()) }));
   check('rejoué → 200, toujours une seule écriture', r.status === 200 && (await r.json()).approved === true && log.paidPuts === 1);
 
+  withSecret(); tx = data({ invoiceNumber: undefined });
+  r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data(), 'faux') }));
+  check('hash invalide sans facture NEO → 400, rien de payé', r.status === 400 && log.paidPuts === 0);
   withSecret(); tx = data();
   r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data(), 'faux') }));
-  check('hash invalide → 400, rien de payé', r.status === 400 && log.paidPuts === 0);
+  check('hash invalide mais Helcim confirme NEO-9 → payée', r.status === 200 && log.paidPuts === 1);
 
   withSecret(); tx = data({ amount: '90.00' });
   r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data()) }));
@@ -105,17 +116,27 @@ const meta = (k: string) => (order.meta_data as any[]).find((m) => m.key === k)?
   r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data()) }));
   check('transaction d’une autre commande → 400', r.status === 400 && log.paidPuts === 0);
 
-  resetOrder(); tx = data();
+  resetOrder(); tx = data({ invoiceNumber: undefined });
   r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data()) }));
-  check('sans secret enregistré → 400', r.status === 400 && log.paidPuts === 0);
+  check('sans secret ni facture NEO → 400', r.status === 400 && log.paidPuts === 0);
 
   console.log('abandon');
-  resetOrder();
+  withSecret();
+  r = await abandon.POST(req('http://x/api/hcm/abandon', { orderId: 9, checkoutToken: 'chk_1' }));
+  check('en attente + bon jeton → annulée', r.status === 200 && (await r.json()).cancelled === true && order.status === 'cancelled');
+  withSecret();
   r = await abandon.POST(req('http://x/api/hcm/abandon', { orderId: 9 }));
-  check('en attente → annulée', r.status === 200 && (await r.json()).cancelled === true && order.status === 'cancelled');
-  resetOrder({ status: 'processing', date_paid: 'x' });
-  r = await abandon.POST(req('http://x/api/hcm/abandon', { orderId: 9 }));
-  check('payée → intacte', r.status === 200 && (await r.json()).cancelled === false && order.status === 'processing');
+  check('sans jeton → intacte', (await r.json()).cancelled === false && order.status === 'pending');
+  withSecret();
+  r = await abandon.POST(req('http://x/api/hcm/abandon', { orderId: 9, checkoutToken: 'chk_autre' }));
+  check('mauvais jeton → intacte', (await r.json()).cancelled === false && order.status === 'pending');
+  withSecret({ payment_method: 'stripe' });
+  r = await abandon.POST(req('http://x/api/hcm/abandon', { orderId: 9, checkoutToken: 'chk_1' }));
+  check('commande non Helcim → intacte', (await r.json()).cancelled === false && order.status === 'pending');
+  withSecret({ status: 'processing', date_paid: 'x' });
+  r = await abandon.POST(req('http://x/api/hcm/abandon', { orderId: 9, checkoutToken: 'chk_1' }));
+  const ja = await r.json();
+  check('payée (webhook passé) → intacte + paid:true', ja.cancelled === false && ja.paid === true && order.status === 'processing', ja);
 
   console.log('webhook');
   const { createHmac } = await import('node:crypto');
@@ -159,6 +180,14 @@ const meta = (k: string) => (order.meta_data as any[]).find((m) => m.key === k)?
   resetOrder(); tx = data({ amount: '90.00' });
   r = await send(ev);
   check('montant différent → 200, pas payée, note ALERTE', r.status === 200 && log.paidPuts === 0 && log.notes.some((n) => n.includes('ALERTE')));
+
+  resetOrder(); txError = new h.HelcimError(403, 'Forbidden');
+  r = await send(ev);
+  check('Helcim 403 (transaction de la clinique) → 200 ignoré', r.status === 200 && log.paidPuts === 0);
+  txError = new Error('réseau');
+  r = await send(ev);
+  check('erreur réseau → 500 (Helcim réessaiera)', r.status === 500);
+  txError = null;
 
   const saved = process.env.HELCIM_WEBHOOK_VERIFIER_TOKEN; delete process.env.HELCIM_WEBHOOK_VERIFIER_TOKEN;
   r = await send(ev);

@@ -69,13 +69,6 @@ export async function payWithHelcim(args: { orderId: string | number }): Promise
     const key = 'helcim-pay-js-' + checkoutToken;
     let declined = false;
     let done = false;
-    const finish = (result: { approved: true } | { approved: false; error: string }) => {
-      if (done) return;
-      done = true;
-      window.removeEventListener('message', onMessage);
-      removeHelcimIframe();
-      resolve(result);
-    };
 
     async function onMessage(event: MessageEvent) {
       const d = event.data as { eventName?: string; eventStatus?: string; eventMessage?: unknown } | null;
@@ -99,8 +92,13 @@ export async function payWithHelcim(args: { orderId: string | number }): Promise
       }
 
       if (d.eventStatus === 'HIDE') {
-        await postJson('/api/hcm/abandon', { orderId }).catch(() => null);
-        finish({ approved: false, error: declined ? DECLINED : CANCELLED });
+        done = true; // ignore tout événement suivant
+        window.removeEventListener('message', onMessage);
+        removeHelcimIframe();
+        const ab = await postJson('/api/hcm/abandon', { orderId, checkoutToken }).catch(() => null);
+        // Le webhook a déjà appliqué le paiement : c'est un succès, ne pas inviter à repayer.
+        if (ab?.json?.paid === true) resolve({ approved: true });
+        else resolve({ approved: false, error: declined ? DECLINED : CANCELLED });
       }
     }
 

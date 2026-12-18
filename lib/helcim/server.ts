@@ -24,7 +24,7 @@ export type HelcimApi = {
 
 /** JSON.stringify avec les caractères non ASCII échappés en \uXXXX, comme Helcim pour son hash. */
 export function asciiJson(value: unknown): string {
-  return JSON.stringify(value).replace(/[\u007f-\uffff]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+  return JSON.stringify(value).replace(/[\u0080-\uffff]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 }
 
 function safeEqual(a: string, b: string): boolean {
@@ -33,11 +33,17 @@ function safeEqual(a: string, b: string): boolean {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-/** Vérifie le hash d'une réponse HelcimPay.js : sha256(asciiJson(data) + secretToken). */
+/**
+ * Vérifie le hash d'une réponse HelcimPay.js : sha256(json + secretToken).
+ * Helcim encode en PHP (json_encode), qui échappe aussi « / » en « \/ » : on
+ * accepte les deux formes.
+ */
 export function validateHash(data: unknown, hash: string, secretToken: string): boolean {
   if (typeof hash !== 'string' || !secretToken) return false;
-  const mine = createHash('sha256').update(asciiJson(data) + secretToken).digest('hex');
-  return safeEqual(mine, hash.toLowerCase());
+  const json = asciiJson(data);
+  const wanted = hash.toLowerCase();
+  return [json, json.replace(/\//g, '\\/')].some((variant) =>
+    safeEqual(createHash('sha256').update(variant + secretToken).digest('hex'), wanted));
 }
 
 /** Vérifie la signature HMAC-SHA256 d'un webhook Helcim (en-tête « v1,<base64> », liste séparée par des espaces). */
@@ -73,6 +79,14 @@ export function orderIdFromInvoice(invoiceNumber: string | undefined): string | 
   return m ? m[1] : null;
 }
 
+/** Erreur HTTP renvoyée par l'API Helcim (statut exposé pour distinguer 4xx et 5xx). */
+export class HelcimError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+    this.name = 'HelcimError';
+  }
+}
+
 let override: HelcimApi | null = null;
 export function setHelcimForTests(api: HelcimApi | null) { override = api; }
 
@@ -84,7 +98,7 @@ export function getHelcim(): HelcimApi {
   async function call<T>(path: string, init: RequestInit): Promise<T> {
     const res = await fetch(API + path, { ...init, headers, cache: 'no-store' });
     const text = await res.text();
-    if (!res.ok) throw new Error(`Helcim ${res.status} ${text.slice(0, 300)}`);
+    if (!res.ok) throw new HelcimError(res.status, `Helcim ${res.status} ${text.slice(0, 300)}`);
     return JSON.parse(text) as T;
   }
   return {

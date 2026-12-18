@@ -16,12 +16,16 @@ const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
 console.log('asciiJson');
 check('accents échappés', h.asciiJson({ n: 'Hélène' }) === '{"n":"H\\u00e9l\\u00e8ne"}', h.asciiJson({ n: 'Hélène' }));
+check('DEL non échappé (comme PHP)', h.asciiJson({ a: '\u007f' }) === '{"a":"\u007f"}');
 check('ASCII inchangé', h.asciiJson({ a: '100.00', b: 1 }) === '{"a":"100.00","b":1}');
 
 console.log('validateHash');
 const data = { transactionId: '17701631', status: 'APPROVED', amount: '100.00', currency: 'CAD', cardHolderName: 'Hélène Côté', invoiceNumber: 'NEO-9' };
 const good = sha(h.asciiJson(data) + 'sec');
 check('hash valide avec accents', h.validateHash(data, good, 'sec') === true);
+const slash = { ...data, dateCreated: '2026/02/04' };
+const phpHash = sha(h.asciiJson(slash).replace(/\//g, '\\/') + 'sec');
+check('barre oblique échappée façon PHP', h.validateHash(slash, phpHash, 'sec') === true);
 check('mauvais secret', h.validateHash(data, good, 'autre') === false);
 check('données modifiées', h.validateHash({ ...data, amount: '1.00' }, good, 'sec') === false);
 check('hash de mauvaise longueur', h.validateHash(data, 'abc', 'sec') === false);
@@ -49,6 +53,10 @@ check('NEO-42', h.orderIdFromInvoice('NEO-42') === '42');
 check('INV0001', h.orderIdFromInvoice('INV0001') === null);
 check('undefined', h.orderIdFromInvoice(undefined) === null);
 check('invoiceFor', h.invoiceFor(9) === 'NEO-9');
+
+console.log('HelcimError');
+const he = new h.HelcimError(403, 'Forbidden');
+check('statut exposé', he.status === 403 && he instanceof Error);
 
 console.log('getHelcim');
 const prev = process.env.HELCIM_API_TOKEN; delete process.env.HELCIM_API_TOKEN;

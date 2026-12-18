@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { addOrderNote } from '../../../../lib/order-notes';
 import { finalizePaidOrder, readOrder } from '../../../../lib/payments/finalize';
-import { getHelcim, isApproved, orderIdFromInvoice, txCents, verifyWebhookSignature } from '../../../../lib/helcim/server';
+import { getHelcim, HelcimError, isApproved, orderIdFromInvoice, txCents, verifyWebhookSignature } from '../../../../lib/helcim/server';
 import { isPaidOrder, transactionMismatch } from '../../../../lib/helcim/order';
 
 /**
@@ -61,6 +61,11 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({ received: true });
   } catch (e) {
+    // 4xx Helcim (droits, transaction introuvable) : relancer ne changera rien.
+    if (e instanceof HelcimError && e.status >= 400 && e.status < 500) {
+      console.error(`[HELCIM] Webhook : transaction ${event.id} illisible (${e.status}), ignorée.`);
+      return NextResponse.json({ received: true, ignored: true });
+    }
     console.error(`[HELCIM] Webhook échoué — transaction ${event.id}${orderId ? ` — commande #${orderId}` : ''} —`, e instanceof Error ? e.message : e);
     return NextResponse.json({ error: 'Traitement échoué.' }, { status: 500 }); // Helcim réessaiera
   }

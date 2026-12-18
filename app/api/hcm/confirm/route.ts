@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { addOrderNote } from '../../../../lib/order-notes';
 import { finalizePaidOrder, readOrder } from '../../../../lib/payments/finalize';
-import { getHelcim, txCents, validateHash } from '../../../../lib/helcim/server';
+import { getHelcim, invoiceFor, txCents, validateHash } from '../../../../lib/helcim/server';
 import { HELCIM_META, isPaidOrder, readMeta, transactionMismatch } from '../../../../lib/helcim/order';
 
 /**
@@ -29,12 +29,17 @@ export async function POST(req: NextRequest) {
     if (isPaidOrder(order)) return NextResponse.json({ approved: true });
 
     const secret = readMeta(order, HELCIM_META.secret);
-    if (!secret || !validateHash(data, rawDataResponse.hash, secret)) {
-      console.error(`[HELCIM] Hash invalide ou secret absent — commande #${orderId}.`);
-      return NextResponse.json({ approved: false, error: MISMATCH }, { status: 400 });
-    }
+    const hashOk = !!secret && validateHash(data, rawDataResponse.hash, secret);
 
     const tx = await getHelcim().getCardTransaction(String(data.transactionId ?? ''));
+    // Hash non concordant (format JSON de Helcim) : on n'accepte que si Helcim
+    // lui-même rattache la transaction à cette commande (facture NEO-<id>).
+    if (!hashOk && tx.invoiceNumber !== invoiceFor(orderId)) {
+      console.error(`[HELCIM] Hash invalide et transaction non rattachée — commande #${orderId}.`);
+      return NextResponse.json({ approved: false, error: MISMATCH }, { status: 400 });
+    }
+    if (!hashOk) console.warn(`[HELCIM] Hash non concordant, accepté via la facture ${tx.invoiceNumber} — commande #${orderId}.`);
+
     const reason = transactionMismatch(order, orderId, tx);
     if (reason) {
       console.error(`[HELCIM] Transaction ${tx.transactionId} refusée pour #${orderId} : ${reason}.`);
