@@ -105,7 +105,7 @@ export async function finalizePaidOrder(args: {
   orderId: string | number;
   order: WcOrder;
   transactionId: string;
-  providerLabel: 'Moneris' | 'Stripe';
+  providerLabel: 'Moneris' | 'Stripe' | 'Helcim';
   amountCents: number;
   detail?: string;
 }): Promise<{ alreadyPaid: boolean }> {

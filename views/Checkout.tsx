@@ -9,6 +9,7 @@ import { isDigitalProduct } from '../constants';
 import { CLINIC_ADDRESS, CLINIC_HOURS_LABEL, PICKUP_SHIPPING_TITLE, pickupReadyMessage } from '../lib/pickup';
 import { altProduit } from '../lib/marques';
 import StripeCardForm, { type StripeCardFormHandle } from '../components/checkout/StripeCardForm';
+import { payWithHelcim } from '../components/checkout/HelcimCheckout';
 
 // ─── Moneris Hosted Tokenization (iframe sécurisée) ─────────────────────────────
 const HT_IS_PROD = process.env.NEXT_PUBLIC_MONERIS_ENV === 'prod';
@@ -154,17 +155,17 @@ const Checkout: React.FC = () => {
   const [orderInfo, setOrderInfo] = useState<{ orderId: number; total: number; giftApplied?: number; pickup?: boolean } | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   // Fournisseur de paiement actif (interrupteur serveur PAYMENT_PROVIDER). null = en chargement.
-  const [provider, setProvider] = useState<'moneris' | 'stripe' | null>(null);
+  const [provider, setProvider] = useState<'moneris' | 'stripe' | 'helcim' | null>(null);
   const stripeRef = useRef<StripeCardFormHandle | null>(null);
   useEffect(() => {
     let mounted = true;
     fetch('/api/checkout/provider', { cache: 'no-store' })
       .then((r) => r.json())
-      .then((d) => { if (mounted) setProvider(d?.provider === 'stripe' ? 'stripe' : 'moneris'); })
+      .then((d) => { if (mounted) setProvider(d?.provider === 'stripe' || d?.provider === 'helcim' ? d.provider : 'moneris'); })
       .catch(() => { if (mounted) setProvider('moneris'); });
     return () => { mounted = false; };
   }, []);
-  const providerName = provider === 'stripe' ? 'Stripe' : 'Moneris';
+  const providerName = provider === 'stripe' ? 'Stripe' : provider === 'helcim' ? 'Helcim' : 'Moneris';
   // Contexte de la commande en cours, lu par le gestionnaire de message de l'iframe
   const pendingRef = useRef<{
     orderId: number;
@@ -369,7 +370,7 @@ const Checkout: React.FC = () => {
     e.preventDefault();
     // Le Profile ID Moneris n'est requis que si un paiement bancaire est nécessaire
     // (une commande entièrement couverte par une carte-cadeau s'en passe).
-    if (provider !== 'stripe' && !HT_PROFILE_ID && cardFormNeeded) {
+    if (provider !== 'stripe' && provider !== 'helcim' && !HT_PROFILE_ID && cardFormNeeded) {
       setErrorMsg('Configuration de paiement incomplète (Profile ID Moneris manquant).');
       setStatus('error');
       return;
@@ -480,6 +481,16 @@ const Checkout: React.FC = () => {
         });
         if (!result) throw new Error('Le paiement a échoué. Réessaie.');
         if (result.approved === false) throw new Error(result.error || 'Le paiement a échoué. Réessaie.');
+        clearCart();
+        setOrderInfo({ orderId, total: authoritativeTotal, giftApplied: serverGiftApplied, pickup: isPickup });
+        setStatus('success');
+        return;
+      }
+
+      // 2b-Helcim) Fenêtre HelcimPay.js par-dessus la page (le serveur relit le montant).
+      if (provider === 'helcim') {
+        const result = await payWithHelcim({ orderId });
+        if (result.approved === false) throw new Error(result.error);
         clearCart();
         setOrderInfo({ orderId, total: authoritativeTotal, giftApplied: serverGiftApplied, pickup: isPickup });
         setStatus('success');
@@ -610,6 +621,10 @@ const Checkout: React.FC = () => {
                     </p>
                     {provider === 'stripe' ? (
                       <StripeCardForm ref={stripeRef} estimatedCents={Math.round(totalToPay * 100)} />
+                    ) : provider === 'helcim' ? (
+                      <div className="rounded-xl border border-neo-100 bg-neo-50 px-4 py-5 text-sm text-gray-700 flex items-center gap-2">
+                        <Lock size={15} className="text-neo shrink-0" /> Le paiement s’ouvrira dans une fenêtre sécurisée Helcim.
+                      </div>
                     ) : provider === 'moneris' ? (
                       <iframe
                         ref={iframeRef}

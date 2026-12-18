@@ -13,11 +13,14 @@ function check(name: string, cond: boolean, detail?: unknown) {
 
 console.log('resolveProvider');
 for (const v of ['stripe', ' Stripe ', 'STRIPE']) check(`"${v}" → stripe`, resolveProvider(v) === 'stripe');
+for (const v of ['helcim', ' HELCIM ']) check(`"${v}" → helcim`, resolveProvider(v) === 'helcim');
 for (const v of [undefined, '', 'moneris', 'paypal']) check(`${JSON.stringify(v)} → moneris`, resolveProvider(v) === 'moneris');
 
 console.log('paymentMethodFor');
 check('stripe', paymentMethodFor('stripe').payment_method === 'stripe' && paymentMethodFor('stripe').payment_method_title === 'Stripe');
 check('moneris', paymentMethodFor('moneris').payment_method === 'moneris' && paymentMethodFor('moneris').payment_method_title === 'Moneris');
+
+check('helcim', paymentMethodFor('helcim').payment_method === 'helcim' && paymentMethodFor('helcim').payment_method_title === 'Helcim');
 
 console.log('cardAmountCents');
 check('sans carte-cadeau', JSON.stringify(cardAmountCents(10000, 0)) === '{"cents":10000}');
