@@ -152,6 +152,8 @@ const Checkout: React.FC = () => {
 
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [errorMsg, setErrorMsg] = useState('');
+  // Helcim a approuvé, le serveur enregistre la commande (≈ 4 s) : écran d'attente.
+  const [confirming, setConfirming] = useState(false);
   // Le message d'erreur est sous le bloc paiement, loin du bouton : on le ramène à l'écran.
   const errorRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -498,7 +500,10 @@ const Checkout: React.FC = () => {
 
       // 2b-Helcim) Fenêtre HelcimPay.js par-dessus la page (le serveur relit le montant).
       if (provider === 'helcim') {
-        const result = await payWithHelcim({ orderId });
+        const result = await payWithHelcim({
+          orderId,
+          onConfirming: () => { setConfirming(true); window.scrollTo({ top: 0, behavior: 'auto' }); },
+        }).finally(() => setConfirming(false));
         if (result.approved === false) throw new Error(result.error);
         clearCart();
         setOrderInfo({ orderId, total: authoritativeTotal, giftApplied: serverGiftApplied, pickup: isPickup });
@@ -529,6 +534,13 @@ const Checkout: React.FC = () => {
 
   return (
     <>
+      {confirming && (
+        <div role="status" aria-live="polite" className="fixed inset-0 z-[999] flex flex-col items-center justify-center gap-4 bg-white/95 px-6 text-center">
+          <Loader2 size={40} className="animate-spin text-neo" />
+          <p className="text-lg font-bold text-gray-900">Paiement approuvé</p>
+          <p className="text-sm text-gray-500">Confirmation de ta commande… ne ferme pas cette page.</p>
+        </div>
+      )}
       <div className="bg-gray-50 pt-32 pb-10">
         <div className="container mx-auto px-4">
           <h1 className="text-4xl font-bold text-gray-900">Paiement</h1>
