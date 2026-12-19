@@ -48,8 +48,9 @@ const meta = (k: string) => (order.meta_data as any[]).find((m) => m.key === k)?
   const sent: any[] = [];
   let tx: any = {};
   let txError: Error | null = null;
+  let initErrors: Error[] = [];
   h.setHelcimForTests({
-    initialize: async (b) => { sent.push(b); return { checkoutToken: 'chk_1', secretToken: 'SECRET-XYZ' }; },
+    initialize: async (b) => { sent.push(b); const e = initErrors.shift(); if (e) throw e; return { checkoutToken: 'chk_1', secretToken: 'SECRET-XYZ' }; },
     getCardTransaction: async () => { if (txError) throw txError; return tx; },
   });
   const init = await import('../app/api/hcm/initialize/route');
@@ -71,6 +72,38 @@ const meta = (k: string) => (order.meta_data as any[]).find((m) => m.key === k)?
   check('corps : facture NEO-9', b.invoiceRequest?.invoiceNumber === 'NEO-9' && b.invoiceRequest?.lineItems?.[0]?.total === 100, b.invoiceRequest);
   check('corps : couleur NEO', b.customStyling?.brandColor === '00BBB1');
   check('métas enregistrées', meta('_neo_helcim_secret') === 'SECRET-XYZ' && meta('_neo_helcim_checkout') === 'chk_1' && String(meta('_neo_helcim_cents')) === '10000', order.meta_data);
+
+  check('sans adresse complète : aucun customerRequest', b.customerRequest === undefined && b.customerCode === undefined, b);
+
+  const fullBilling = { first_name: 'Hélène', last_name: 'Côté', address_1: '7005 boul Taschereau', address_2: 'App. 350', city: 'Brossard', state: 'QC', country: 'CA', postcode: 'J4Z 1A7', phone: '+1 (514) 555-1234', email: 'helene@exemple.com' };
+  resetOrder({ payment_method: 'helcim', billing: fullBilling }); sent.length = 0;
+  r = await init.POST(req('http://x/api/hcm/initialize', { orderId: 9 }));
+  const c = sent[0]?.customerRequest ?? {};
+  check('adresse complète → customerRequest NEO-C9, sans customerCode au premier niveau', r.status === 200 && c.customerCode === 'NEO-C9' && c.contactName === 'Hélène Côté' && sent[0].customerCode === undefined, sent[0]);
+  check('billingAddress remplie (pays CAN, téléphone 10 chiffres)',
+    c.billingAddress?.name === 'Hélène Côté' && c.billingAddress?.street1 === '7005 boul Taschereau' && c.billingAddress?.street2 === 'App. 350'
+    && c.billingAddress?.city === 'Brossard' && c.billingAddress?.province === 'QC' && c.billingAddress?.country === 'CAN'
+    && c.billingAddress?.postalCode === 'J4Z 1A7' && c.billingAddress?.phone === '5145551234' && c.cellPhone === '5145551234'
+    && c.billingAddress?.email === 'helene@exemple.com', c);
+
+  resetOrder({ payment_method: 'helcim', billing: { ...fullBilling, postcode: '' } }); sent.length = 0;
+  r = await init.POST(req('http://x/api/hcm/initialize', { orderId: 9 }));
+  check('code postal manquant → pas de customerRequest', r.status === 200 && sent[0]?.customerRequest === undefined, sent[0]);
+
+  resetOrder({ payment_method: 'helcim', billing: { ...fullBilling, phone: '555-12' } }); sent.length = 0;
+  r = await init.POST(req('http://x/api/hcm/initialize', { orderId: 9 }));
+  check('téléphone invalide → omis, adresse quand même envoyée', r.status === 200 && sent[0]?.customerRequest?.billingAddress?.street1 && sent[0].customerRequest.cellPhone === undefined && sent[0].customerRequest.billingAddress.phone === undefined, sent[0]?.customerRequest);
+
+  resetOrder({ payment_method: 'helcim', billing: fullBilling }); sent.length = 0;
+  initErrors = [new h.HelcimError(400, 'Helcim 400 customer exists')];
+  r = await init.POST(req('http://x/api/hcm/initialize', { orderId: 9 }));
+  check('Helcim refuse le client → relance sans adresse, paiement ouvert', r.status === 200 && sent.length === 2 && sent[0].customerRequest && sent[1].customerRequest === undefined && sent[1].customerCode === undefined && meta('_neo_helcim_checkout') === 'chk_1', { status: r.status, n: sent.length });
+
+  resetOrder({ payment_method: 'helcim', billing: fullBilling }); sent.length = 0;
+  initErrors = [new h.HelcimError(500, 'Helcim 500')];
+  r = await init.POST(req('http://x/api/hcm/initialize', { orderId: 9 }));
+  check('panne Helcim (500) → 502, pas de relance', r.status === 502 && sent.length === 1);
+  initErrors = [];
 
   resetOrder({ payment_method: 'helcim', total: '40.30', meta_data: [
     { key: '_neo_gift_card_number', value: 'A-B' }, { key: '_neo_gift_card_id', value: '1' }, { key: '_neo_gift_card_amount', value: '40.00' },

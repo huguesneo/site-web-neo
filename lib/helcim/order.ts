@@ -40,3 +40,39 @@ export function transactionMismatch(order: WcOrder, orderId: string | number, tx
   if (tx.invoiceNumber && orderIdFromInvoice(tx.invoiceNumber) !== String(orderId)) return `facture ${tx.invoiceNumber}`;
   return null;
 }
+
+/** Code client Helcim d'une commande : un nouveau par commande, donc jamais déjà pris. */
+export const customerCodeFor = (orderId: string | number) => `NEO-C${orderId}`;
+
+const COUNTRY3: Record<string, string> = { CA: 'CAN', US: 'USA' };
+
+/** Téléphone en 10 chiffres (indicatif 1 retiré), sinon undefined. */
+function phone10(raw: unknown): string | undefined {
+  let d = String(raw ?? '').replace(/\D/g, '');
+  if (d.length === 11 && d.startsWith('1')) d = d.slice(1);
+  return d.length === 10 ? d : undefined;
+}
+
+/**
+ * customerRequest de HelcimPay.js bâti sur l'adresse de facturation de la
+ * commande, pour que la fenêtre Helcim arrive avec l'adresse déjà remplie.
+ * undefined si le nom, la rue ou le code postal manque : Helcim la demandera.
+ */
+export function customerRequestFor(order: { billing?: Record<string, unknown> }, orderId: string | number) {
+  const b = order.billing ?? {};
+  const s = (k: string) => String(b[k] ?? '').trim();
+  const name = `${s('first_name')} ${s('last_name')}`.trim();
+  const street1 = s('address_1');
+  const postalCode = s('postcode');
+  if (!name || !street1 || !postalCode) return undefined;
+  const tel = phone10(b.phone);
+  const country = COUNTRY3[s('country').toUpperCase()];
+  const billingAddress: Record<string, string> = { name, street1, postalCode };
+  if (s('address_2')) billingAddress.street2 = s('address_2');
+  if (s('city')) billingAddress.city = s('city');
+  if (s('state')) billingAddress.province = s('state');
+  if (country) billingAddress.country = country;
+  if (tel) billingAddress.phone = tel;
+  if (s('email')) billingAddress.email = s('email');
+  return { customerCode: customerCodeFor(orderId), contactName: name, ...(tel ? { cellPhone: tel } : {}), billingAddress };
+}

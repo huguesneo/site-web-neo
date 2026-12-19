@@ -157,6 +157,10 @@ const Checkout: React.FC = () => {
   useEffect(() => {
     if (status === 'error' && errorMsg) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [status, errorMsg]);
+  // La confirmation remplace le formulaire : sans ça, le client reste au bas de la page.
+  useEffect(() => {
+    if (status === 'success') window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [status]);
   const [orderInfo, setOrderInfo] = useState<{ orderId: number; total: number; giftApplied?: number; pickup?: boolean } | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   // Fournisseur de paiement actif (interrupteur serveur PAYMENT_PROVIDER). null = en chargement.
