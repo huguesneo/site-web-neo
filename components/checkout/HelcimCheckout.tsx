@@ -50,8 +50,12 @@ async function postJson(url: string, body: unknown): Promise<{ ok: boolean; json
   return { ok: res.ok, json };
 }
 
-export async function payWithHelcim(args: { orderId: string | number }): Promise<{ approved: true } | { approved: false; error: string }> {
-  const { orderId } = args;
+export async function payWithHelcim(args: {
+  orderId: string | number;
+  /** Appelé dès que Helcim a approuvé, avant la confirmation serveur (quelques secondes). */
+  onConfirming?: () => void;
+}): Promise<{ approved: true } | { approved: false; error: string }> {
+  const { orderId, onConfirming } = args;
   try {
     await loadHelcimScript();
   } catch (e) {
@@ -85,6 +89,7 @@ export async function payWithHelcim(args: { orderId: string | number }): Promise
           resolve({ approved: false, error: 'Ton paiement a été reçu mais n’a pas pu être confirmé. Ne repaie pas : écris-nous à info@neoperformance.ca.' });
           return;
         }
+        onConfirming?.();
         const conf = await postJson('/api/hcm/confirm', { orderId, rawDataResponse: raw }).catch(() => null);
         if (conf?.ok && conf.json.approved === true) resolve({ approved: true });
         else resolve({ approved: false, error: String(conf?.json?.error || 'Ton paiement a été reçu mais n’a pas pu être confirmé. Ne repaie pas : écris-nous à info@neoperformance.ca.') });
