@@ -152,6 +152,11 @@ const Checkout: React.FC = () => {
 
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [errorMsg, setErrorMsg] = useState('');
+  // Le message d'erreur est sous le bloc paiement, loin du bouton : on le ramène à l'écran.
+  const errorRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (status === 'error' && errorMsg) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [status, errorMsg]);
   const [orderInfo, setOrderInfo] = useState<{ orderId: number; total: number; giftApplied?: number; pickup?: boolean } | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   // Fournisseur de paiement actif (interrupteur serveur PAYMENT_PROVIDER). null = en chargement.
@@ -648,7 +653,7 @@ const Checkout: React.FC = () => {
               </div>
 
               {status === 'error' && (
-                <div className="flex items-center gap-3 bg-red-50 border border-red-200 rounded-xl p-4 text-red-700">
+                <div ref={errorRef} role="alert" className="flex items-center gap-3 bg-red-50 border border-red-200 rounded-xl p-4 text-red-700 scroll-mt-32">
                   <AlertCircle size={20} className="shrink-0" />
                   <p className="text-sm">{errorMsg}</p>
                 </div>

@@ -99,21 +99,30 @@ const meta = (k: string) => (order.meta_data as any[]).find((m) => m.key === k)?
   withSecret(); tx = data();
   r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data(), 'faux') }));
   check('hash invalide mais Helcim confirme NEO-9 → payée', r.status === 200 && log.paidPuts === 1);
+  withSecret(); txError = new h.HelcimError(401, 'No access permission');
+  r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data(), 'faux') }));
+  check('hash invalide et lecture refusée → 400, rien de payé', r.status === 400 && log.paidPuts === 0);
+  txError = null;
+
+  withSecret(); txError = new h.HelcimError(401, 'No access permission');
+  r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data()) }));
+  check('hash valide, lecture Helcim refusée (401) → payée quand même', r.status === 200 && log.paidPuts === 1, log);
+  txError = null;
 
   withSecret(); tx = data({ amount: '90.00' });
-  r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data()) }));
+  r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data({ amount: '90.00' })) }));
   check('montant différent → 400 + note', r.status === 400 && log.paidPuts === 0 && log.notes.length === 1);
 
   withSecret(); tx = data({ currency: 'USD' });
-  r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data()) }));
+  r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data({ currency: 'USD' })) }));
   check('devise USD → 400', r.status === 400 && log.paidPuts === 0);
 
   withSecret(); tx = data({ status: 'DECLINED' });
-  r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data()) }));
+  r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data({ status: 'DECLINED' })) }));
   check('refusée → 400', r.status === 400 && log.paidPuts === 0);
 
   withSecret(); tx = data({ invoiceNumber: 'NEO-10' });
-  r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data()) }));
+  r = await confirm.POST(req('http://x/api/hcm/confirm', { orderId: 9, rawDataResponse: raw(data({ invoiceNumber: 'NEO-10' })) }));
   check('transaction d’une autre commande → 400', r.status === 400 && log.paidPuts === 0);
 
   resetOrder(); tx = data({ invoiceNumber: undefined });
