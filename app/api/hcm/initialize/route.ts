@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthoritativeOrder, prepareGiftCard } from '../../../../lib/payments/finalize';
 import { cardAmountCents } from '../../../../lib/payments/amounts';
 import { readGiftCardMeta } from '../../../../lib/gift-card';
-import { getHelcim, invoiceFor } from '../../../../lib/helcim/server';
-import { HELCIM_META, readMeta, writeMeta } from '../../../../lib/helcim/order';
+import { getHelcim, HelcimError, invoiceFor } from '../../../../lib/helcim/server';
+import { customerRequestFor, HELCIM_META, readMeta, writeMeta } from '../../../../lib/helcim/order';
 
 /**
  * Ouvre une session HelcimPay.js pour une commande. Le montant vient de
@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
   const contactName = `${billing.first_name ?? ''} ${billing.last_name ?? ''}`.trim() || `Client commande #${orderId}`;
 
   try {
-    const session = await getHelcim().initialize({
+    const base = {
       paymentType: 'purchase',
       amount: dollars,
       currency: 'CAD',
@@ -79,7 +79,23 @@ export async function POST(req: NextRequest) {
         contactName,
         lineItems: [{ description: `Commande NEO #${orderId}`, quantity: 1, price: dollars, total: dollars }],
       },
-    });
+    };
+    // Adresse de facturation déjà saisie au Checkout : la fenêtre Helcim arrive
+    // préremplie. Si Helcim refuse ce client (4xx), on rouvre sans adresse :
+    // le client la retapera, mais le paiement n'est jamais bloqué pour ça.
+    const customerRequest = customerRequestFor(order as { billing?: Record<string, unknown> }, orderId);
+    let session: { checkoutToken: string; secretToken: string };
+    if (customerRequest) {
+      try {
+        session = await getHelcim().initialize({ ...base, customerRequest });
+      } catch (e) {
+        if (!(e instanceof HelcimError && e.status >= 400 && e.status < 500)) throw e;
+        console.warn(`[HELCIM] Adresse refusée par Helcim, ouverture sans adresse — commande #${orderId} —`, e.message);
+        session = await getHelcim().initialize(base);
+      }
+    } else {
+      session = await getHelcim().initialize(base);
+    }
     const saved = await writeMeta(orderId, {
       [HELCIM_META.secret]: session.secretToken,
       [HELCIM_META.checkout]: session.checkoutToken,
