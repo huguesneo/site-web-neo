@@ -619,8 +619,10 @@ const Checkout: React.FC = () => {
                 </div>
               </div>
 
-              {/* Paiement — formulaire de carte sécurisé (iframe Moneris). Masqué si la
-                  carte-cadeau couvre tout le total (aucun paiement bancaire requis). */}
+              {/* Paiement — formulaire de carte sécurisé (Moneris ou Stripe). Avec Helcim,
+                  le bloc disparaît : « Confirmer et payer » ouvre la fenêtre de carte.
+                  Si la carte-cadeau couvre tout le total, on l'indique ici. */}
+              {!(provider === 'helcim' && cardFormNeeded) && (
               <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
                 <h2 className="text-lg font-bold text-gray-900 mb-1">Paiement par carte</h2>
                 {cardFormNeeded ? (
@@ -630,10 +632,6 @@ const Checkout: React.FC = () => {
                     </p>
                     {provider === 'stripe' ? (
                       <StripeCardForm ref={stripeRef} estimatedCents={Math.round(totalToPay * 100)} />
-                    ) : provider === 'helcim' ? (
-                      <div className="rounded-xl border border-neo-100 bg-neo-50 px-4 py-5 text-sm text-gray-700 flex items-center gap-2">
-                        <Lock size={15} className="text-neo shrink-0" /> Le paiement s’ouvrira dans une fenêtre sécurisée Helcim.
-                      </div>
                     ) : provider === 'moneris' ? (
                       <iframe
                         ref={iframeRef}
@@ -655,6 +653,7 @@ const Checkout: React.FC = () => {
                   </div>
                 )}
               </div>
+              )}
 
               {status === 'error' && (
                 <div ref={errorRef} role="alert" className="flex items-center gap-3 bg-red-50 border border-red-200 rounded-xl p-4 text-red-700 scroll-mt-32">
