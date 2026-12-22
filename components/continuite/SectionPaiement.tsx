@@ -11,7 +11,9 @@ import {
   dateLongue,
 } from '@/lib/continuite/contenu';
 import type { ApercuNaturo, Coordonnees, Duree, Palier, Prix, Utm } from '@/lib/continuite/types';
-import { payer, suiteCheckout, urlMerci, type Attente } from '@/lib/helcim/paiement';
+import { lireBlocage, payerVente } from '@/lib/continuite/blocage';
+import { verifierFenetre } from '@/lib/helcim/fenetre';
+import { suiteCheckout, urlMerci, type Attente } from '@/lib/helcim/paiement';
 import ChampsCoordonnees, {
   focusPremiereErreur,
   valider,
@@ -20,7 +22,7 @@ import ChampsCoordonnees, {
 import CheckoutIntegre from '@/components/continuite/CheckoutIntegre';
 import EcranAttente from '@/components/continuite/EcranAttente';
 import Turnstile from '@/components/continuite/Turnstile';
-import { MessageErreur } from '@/components/continuite/Etats';
+import { MessageErreur, PaiementBloque } from '@/components/continuite/Etats';
 
 export type Commande = { type: 'abonnement'; palier: Palier; duree: Duree; prix: Prix } | { type: 'carte' };
 
@@ -68,7 +70,10 @@ export default function SectionPaiement({ commande, source, utm, onRevenirAuxFor
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [attente, setAttente] = useState<Attente | 'merci' | null>(null);
   // Le paiement est peut-être passé : plus aucun formulaire, même pour un autre forfait.
-  const [bloque, setBloque] = useState<string | null>(null);
+  // Lu au premier rendu, avant tout formulaire. Jamais rendu par le serveur : les
+  // pages attendent l'offre avant de monter cette section.
+  const [bloque, setBloque] = useState<string | null>(() => lireBlocage());
+  const [vientDeBloquer, setVientDeBloquer] = useState(false);
   const refBloque = useRef<HTMLDivElement>(null);
 
   const abonnement = commande.type === 'abonnement';
@@ -81,8 +86,8 @@ export default function SectionPaiement({ commande, source, utm, onRevenirAuxFor
   }, [cleCommande]);
 
   useEffect(() => {
-    if (bloque) refBloque.current?.scrollIntoView({ block: 'center' });
-  }, [bloque]);
+    if (vientDeBloquer) refBloque.current?.scrollIntoView({ block: 'center' });
+  }, [vientDeBloquer]);
 
   // Champs : tous requis en public ; à la naturo, téléphone facultatif ; cliente du jeton : verrouillés.
   const requis = cliente ? [] : source.type === 'public' ? TOUS : SANS_TELEPHONE;
@@ -101,10 +106,14 @@ export default function SectionPaiement({ commande, source, utm, onRevenirAuxFor
   };
 
   const payerDansLaFenetre = async (checkoutToken: string, sessionId: string) => {
-    const issue = await payer({ checkoutToken, onAttente: setAttente });
+    const issue = await payerVente({ checkoutToken, onAttente: setAttente });
     if (issue.etat === 'approuve') return allerAuMerci(sessionId);
     setAttente(null);
-    if (issue.etat === 'erreur') return setBloque(issue.message);
+    if (issue.etat === 'erreur') {
+      setBloque(issue.message);
+      setVientDeBloquer(true);
+      return;
+    }
     setErreur(issue.message);
     renouvelerTurnstile();
   };
@@ -133,6 +142,11 @@ export default function SectionPaiement({ commande, source, utm, onRevenirAuxFor
 
     setEnvoi(true);
     try {
+      const panne = await verifierFenetre();
+      if (panne) {
+        setErreur(panne);
+        return;
+      }
       let reponse;
       if (!abonnement) {
         reponse = await checkoutCarte({
@@ -206,7 +220,7 @@ export default function SectionPaiement({ commande, source, utm, onRevenirAuxFor
 
       {bloque ? (
         <div ref={refBloque}>
-          <MessageErreur message={bloque} />
+          <PaiementBloque message={bloque} />
         </div>
       ) : clientSecret ? (
         <>

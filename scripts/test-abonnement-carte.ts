@@ -78,7 +78,8 @@ globalThis.fetch = (async (url: any, init: any) => {
   const avant = (a: Partial<typeof BASE>) => L.avantFenetre({ ...BASE, ...a });
   check('montant dû : annoncé, taxes comprises', /85,08 \$ \(taxes comprises\)/.test(avant({ statut: 'en_retard', montant_du_cents: 8508 }).replace(/\s/g, ' ')), avant({ montant_du_cents: 8508 }));
   check('rien à payer', /Rien ne sera débité/.test(avant({})), avant({}));
-  check('en vérification : ni « rien », ni un montant promis', !/Rien ne sera débité/.test(avant({ en_verification: true })) && /vérification/.test(avant({ en_verification: true })), avant({ en_verification: true }));
+  const enVerif = avant({ en_verification: true });
+  check('en vérification : pas de nouvelle carte, rien à faire', !L.peutChangerCarte({ ...BASE, en_verification: true }) && L.peutChangerCarte(BASE) && /en cours de vérification/.test(enVerif) && /rien à faire pour le moment/.test(enVerif) && !/débité/.test(enVerif), enVerif);
   check('le montant a changé depuis l’affichage : on ne débite pas sans le dire', L.memeAnnonce(BASE, { ...BASE, montant_du_cents: 8508 }) === false && L.memeAnnonce(BASE, { ...BASE, en_verification: true }) === false && L.memeAnnonce(BASE, { ...BASE, paiements: [] }) === true);
 
   console.log('après la fenêtre');

@@ -81,14 +81,34 @@ type Options = {
   commeBoutique?: boolean;
 };
 
-export async function ouvrirFenetreHelcim(o: Options): Promise<ResultatFenetre> {
+async function modulePret(): Promise<boolean> {
   try {
     await chargerHelcim();
   } catch {
-    return { etat: 'annule', message: PAS_OUVERTE };
+    return false;
   }
-  if (!window.appendHelcimPayIframe) {
-    chargement = null; // chargé sans effet : le prochain essai recharge le module
+  if (window.appendHelcimPayIframe) return true;
+  chargement = null; // chargé sans effet : le prochain essai recharge le module
+  return false;
+}
+
+let moduleEnPanne = false;
+/**
+ * À appeler avant de demander une vente. La page ne connaît pas encore le
+ * processeur : rien n'est chargé, sauf si le module vient de manquer à une
+ * fenêtre. Sans ça, chaque clic laisserait une session ouverte chez le serveur,
+ * qui en refuse plus de 5 par courriel en 24 h, abandonnées comprises.
+ * Rend le message à afficher, ou `null` : continuer.
+ */
+export async function verifierFenetre(): Promise<string | null> {
+  if (!moduleEnPanne) return null;
+  moduleEnPanne = !(await modulePret());
+  return moduleEnPanne ? PAS_OUVERTE : null;
+}
+
+export async function ouvrirFenetreHelcim(o: Options): Promise<ResultatFenetre> {
+  if (!(await modulePret())) {
+    moduleEnPanne = true;
     return { etat: 'annule', message: PAS_OUVERTE };
   }
 

@@ -107,10 +107,13 @@ export function texteCarte(carte: Abonnement['carte']): string {
 
 // ── Changer de carte ──
 
+/** Pendant la vérification d'un débit, une nouvelle carte attend. */
+export const peutChangerCarte = (a: Abonnement): boolean => !a.en_verification;
+
 /** Dit AVANT d'ouvrir la fenêtre : ce qui sera débité juste après. */
 export function avantFenetre(a: Abonnement): string {
   if (a.en_verification) {
-    return 'Un paiement est en cours de vérification. S’il n’est pas passé, il pourra être débité sur ta nouvelle carte.';
+    return 'Un paiement est en cours de vérification. Tu n’as rien à faire pour le moment. Tu pourras changer ta carte quand ce sera terminé.';
   }
   if (a.montant_du_cents > 0) {
     return `Dès que ta nouvelle carte sera enregistrée, elle sera débitée de ${argent(a.montant_du_cents)} (taxes comprises), le montant dû.`;

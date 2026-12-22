@@ -53,6 +53,7 @@ export const souffler = () => new Promise<void>((r) => setTimeout(r, 0));
 
 export function compteur() {
   let echecs = 0;
+  process.exitCode = 1; // un test arrêté avant `finir` (promesse jamais tenue) est un échec
   return {
     check(nom: string, ok: boolean, detail?: unknown) {
       if (ok) console.log(`  ✓ ${nom}`);
@@ -60,6 +61,7 @@ export function compteur() {
     },
     finir() {
       if (echecs) { console.error(`\n${echecs} échec(s)`); process.exit(1); }
+      process.exitCode = 0;
       console.log('\nTout est vert.');
     },
   };

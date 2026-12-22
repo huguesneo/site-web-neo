@@ -12,6 +12,7 @@ import {
   avisAnnulation,
   choixAnnulation,
   memeAnnonce,
+  peutChangerCarte,
   prendreJeton,
   texteCarte,
   texteStatut,
@@ -170,6 +171,10 @@ const AbonnementCarte: React.FC = () => {
       // La page est peut-être ouverte depuis longtemps : ce qu'elle annonce doit être vrai au clic.
       const frais = await charger();
       if (!frais) return;
+      if (!peutChangerCarte(frais)) {
+        setAvis({ ton: 'attention', texte: 'Ton abonnement a changé depuis l’ouverture de cette page.', peutReessayer: true });
+        return;
+      }
       if (!memeAnnonce(vu, frais)) {
         setAvis({ ton: 'attention', texte: 'Ton abonnement a changé depuis l’ouverture de cette page. Vérifie le montant dû, puis appuie de nouveau sur « Changer ma carte ».', peutReessayer: true });
         return;
@@ -280,23 +285,27 @@ const AbonnementCarte: React.FC = () => {
           </dl>
         </Bloc>
 
-        {!carteBloquee && (
+        {(!carteBloquee || !peutChangerCarte(a)) && (
           <Bloc titre="Ta carte">
             <p id="avant-carte" className="m-0 text-[15px] leading-relaxed text-[#4A5455]">
               {avantFenetre(a)}
             </p>
-            <button type="button" onClick={changerCarte} disabled={!!occupe} aria-describedby="avant-carte" className={BOUTON_PLEIN}>
-              {occupe === 'carte' ? (
-                <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
-              ) : (
-                <CreditCard className="w-5 h-5" aria-hidden="true" />
-              )}
-              {occupe === 'carte' ? 'Ouverture…' : 'Changer ma carte'}
-            </button>
-            <p className="m-0 text-[13px] text-[#4A5455] flex items-center justify-center gap-2 text-center">
-              <ShieldCheck className="w-4 h-4 shrink-0 text-[#007F78]" aria-hidden="true" />
-              Paiement sécurisé. Ta carte n’est jamais conservée par NEO.
-            </p>
+            {peutChangerCarte(a) && (
+              <>
+                <button type="button" onClick={changerCarte} disabled={!!occupe} aria-describedby="avant-carte" className={BOUTON_PLEIN}>
+                  {occupe === 'carte' ? (
+                    <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <CreditCard className="w-5 h-5" aria-hidden="true" />
+                  )}
+                  {occupe === 'carte' ? 'Ouverture…' : 'Changer ma carte'}
+                </button>
+                <p className="m-0 text-[13px] text-[#4A5455] flex items-center justify-center gap-2 text-center">
+                  <ShieldCheck className="w-4 h-4 shrink-0 text-[#007F78]" aria-hidden="true" />
+                  Paiement sécurisé. Ta carte n’est jamais conservée par NEO.
+                </p>
+              </>
+            )}
           </Bloc>
         )}
 
