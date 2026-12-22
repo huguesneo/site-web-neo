@@ -31,7 +31,7 @@ function aujourdhui(): string {
 }
 
 function PremierPaiement({ date }: { date: string | null }) {
-  if (!date) return <>La date de ton premier paiement figure dans ton reçu Stripe.</>;
+  if (!date) return <>La date de ton premier paiement figure dans ton reçu.</>;
   if (date.slice(0, 10) > aujourdhui()) {
     return (
       <>

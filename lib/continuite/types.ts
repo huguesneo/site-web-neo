@@ -58,7 +58,15 @@ export type CheckoutCarteRequete = Coordonnees & {
   utm: Utm;
 };
 
-export type CheckoutReponse = { client_secret: string };
+// Le serveur choisit le processeur à chaque vente : le site lit la réponse, il
+// ne devine rien.
+export type CheckoutReponse =
+  // Stripe Checkout intégré.
+  | { client_secret: string }
+  // Fenêtre HelcimPay.js. `session_id` : « hlc_<uuid> ».
+  | { processeur: 'helcim'; checkout_token: string; session_id: string }
+  // Déjà payé dans une fenêtre précédente : ne rien ouvrir.
+  | { deja_paye: true; session_id: string };
 
 export type Session = {
   // complete | ouverte | expiree

@@ -63,6 +63,25 @@ async function appel<T>(chemin: string, corpsRequete?: unknown): Promise<T> {
   return corps as T;
 }
 
+// Le statut HTTP et le corps tels quels, pour les endpoints où le statut dit ce
+// qui s'est passé (voir lib/helcim/paiement.ts et lib/abonnement). Ne rejette
+// jamais. `statut` 0 : aucune réponse.
+export type Reponse = { statut: number; corps: Record<string, unknown> };
+
+export async function poster(chemin: string, corpsRequete: unknown): Promise<Reponse> {
+  try {
+    const r = await fetch(BASE_URL + chemin, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(corpsRequete),
+    });
+    const corps = await r.json().catch(() => null);
+    return { statut: r.status, corps: corps && typeof corps === 'object' ? corps : {} };
+  } catch {
+    return { statut: 0, corps: {} };
+  }
+}
+
 export async function getOffre(): Promise<Prix[]> {
   if (MOCK) return mock.getOffre();
   const { offre } = await appel<{ offre: Prix[] }>('continuite-offre');
