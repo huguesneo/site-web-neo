@@ -27,6 +27,22 @@ export function MessageErreur({ message, onReessayer }: { message: string; onRee
   );
 }
 
+// À la place du formulaire quand un paiement est peut-être passé. La seule
+// sortie est de nous écrire.
+export function PaiementBloque({ message }: { message: string }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <MessageErreur message={message} />
+      <a
+        href="mailto:info@neoperformance.ca"
+        className="self-center inline-flex items-center min-h-11 text-[15px] font-bold text-[#007F78] underline underline-offset-[3px]"
+      >
+        Nous écrire
+      </a>
+    </div>
+  );
+}
+
 // Bandeau visible seulement en simulation locale (voir lib/continuite/mock.ts).
 export function BandeauSimulation() {
   if (!modeSimule) return null;

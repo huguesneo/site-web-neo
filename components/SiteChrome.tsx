@@ -40,6 +40,10 @@ import PromoPopup from '@/components/PromoPopup';
  * découverte ouverte depuis un SMS, avec son propre en-tête, sans chatbot ni
  * bannière cookies.
  *
+ * Masqué aussi sur /abonnement/… : pages ouvertes par un lien personnel. Le
+ * jeton est dans l'adresse à l'arrivée : ni chatbot, ni mesure d'audience, ni
+ * aucun script tiers ne doit s'y charger.
+ *
  * Masqué aussi sur les pages partenaires (/elody) : trafic Instagram, avec leur
  * propre layout (app/(landing)/layout.tsx) : logo seul et pied de page minimal.
  */
@@ -54,6 +58,7 @@ export default function SiteChrome({ children }: { children: React.ReactNode }) 
     pathname?.startsWith('/evaluation-reprise') ||
     pathname?.startsWith('/rencontre-gratuite') ||
     pathname?.startsWith('/rdv/') ||
+    pathname?.startsWith('/abonnement/') ||
     pathname === '/elody';
 
   if (isFullScreen) return <>{children}</>;

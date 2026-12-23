@@ -36,6 +36,11 @@ const nextConfig: NextConfig = {
           { key: 'X-Frame-Options', value: 'DENY' },
         ],
       },
+      {
+        // Le lien personnel porte un jeton dans son adresse : il ne part nulle part.
+        source: '/abonnement/:path*',
+        headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
+      },
     ];
   },
 };

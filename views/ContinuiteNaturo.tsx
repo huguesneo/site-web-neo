@@ -20,7 +20,8 @@ import CarteForfait from '@/components/continuite/CarteForfait';
 import BlocCarte from '@/components/continuite/BlocCarte';
 import SiLaVieChange from '@/components/continuite/SiLaVieChange';
 import SectionPaiement from '@/components/continuite/SectionPaiement';
-import { BandeauSimulation, Chargement, MessageErreur } from '@/components/continuite/Etats';
+import { BandeauSimulation, Chargement, MessageErreur, PaiementBloque } from '@/components/continuite/Etats';
+import { lireBlocage } from '@/lib/continuite/blocage';
 import { useOffre } from '@/components/continuite/useOffre';
 
 /*
@@ -181,7 +182,10 @@ const ContinuiteNaturo: React.FC = () => {
 
   let contenu: React.ReactNode;
   if (expire) {
-    contenu = <LienExpire vueCliente={vueCliente} />;
+    // Un lien déjà payé ne sert plus : ne pas inviter à en demander un autre
+    // si le paiement est peut-être passé.
+    const bloque = lireBlocage();
+    contenu = bloque ? <PaiementBloque message={bloque} /> : <LienExpire vueCliente={vueCliente} />;
   } else if (erreurApercu || erreurOffre) {
     contenu = (
       <MessageErreur

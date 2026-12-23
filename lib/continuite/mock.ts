@@ -143,6 +143,17 @@ export async function getSession(sessionId: string): Promise<Session> {
   if (sessionId.includes('a_la_carte')) {
     return { statut: 'complete', type: 'a_la_carte', palier: null, duree: null, date_premier_paiement: null };
   }
+  // mock_a_verifier, mock_a_verifier_recu, mock_a_verifier_aucun, mock_a_verifier_rembourse
+  if (sessionId.startsWith('mock_a_verifier')) {
+    return {
+      statut: 'a_verifier',
+      paiement: sessionId.slice('mock_a_verifier_'.length) || 'inconnu',
+      type: 'abonnement',
+      palier: 'continuite_plus',
+      duree: '6_mois',
+      date_premier_paiement: '2026-10-08',
+    };
+  }
   const [, palier = 'continuite_plus', duree = '6_mois'] = sessionId.split('__');
   return {
     statut: sessionId === 'mock_ouverte' ? 'ouverte' : 'complete',

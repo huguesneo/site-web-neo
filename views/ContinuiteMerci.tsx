@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { ArrowRight, CalendarCheck, Check, CheckCircle2, Mail, Phone } from 'lucide-react';
 import { getOffre, getSession } from '@/lib/continuite/api';
 import { NOMS_PALIERS, argent, creditCents, dateLongue } from '@/lib/continuite/contenu';
+import { ecranMerci, texteVerification } from '@/lib/continuite/merci';
 import type { Duree, Palier, Prix, Session } from '@/lib/continuite/types';
 import { Chargement } from '@/components/continuite/Etats';
 
@@ -31,7 +32,7 @@ function aujourdhui(): string {
 }
 
 function PremierPaiement({ date }: { date: string | null }) {
-  if (!date) return <>La date de ton premier paiement figure dans ton reçu Stripe.</>;
+  if (!date) return <>La date de ton premier paiement figure dans ton reçu.</>;
   if (date.slice(0, 10) > aujourdhui()) {
     return (
       <>
@@ -276,6 +277,22 @@ function Introuvable() {
   );
 }
 
+// Rien n'est activé, ou on ne sait pas : ni bienvenue, ni bouton vers l'app.
+function AVerifier({ session }: { session: Session }) {
+  const { titre, lignes } = texteVerification(session);
+  return (
+    <Carte>
+      <h1 className="text-2xl font-extrabold text-gray-900">{titre}</h1>
+      {lignes.map((ligne) => (
+        <p key={ligne} className="text-gray-700 mt-4 leading-relaxed">
+          {ligne}
+        </p>
+      ))}
+      <Contact />
+    </Carte>
+  );
+}
+
 const ContinuiteMerci: React.FC = () => {
   const params = useSearchParams();
   const sessionId = params.get('session_id')?.trim() || '';
@@ -293,8 +310,7 @@ const ContinuiteMerci: React.FC = () => {
     };
   }, [sessionId]);
 
-  // Le contrat renvoie « ouverte » ou « expiree » ; les valeurs Stripe brutes sont acceptées par prudence.
-  const nonTermine = session && ['ouverte', 'expiree', 'open', 'expired'].includes(session.statut);
+  const ecran = session && ecranMerci(session);
 
   return (
     <div className="bg-neo/10 min-h-[80vh] pt-32 pb-16 px-4">
@@ -303,7 +319,7 @@ const ContinuiteMerci: React.FC = () => {
           <Introuvable />
         ) : !session ? (
           <Chargement texte="Vérification de ton paiement…" />
-        ) : nonTermine ? (
+        ) : ecran === 'non_termine' ? (
           <Carte>
             <div className="text-center">
               <h1 className="text-2xl font-extrabold text-gray-900">Ton paiement n&apos;est pas terminé</h1>
@@ -319,6 +335,8 @@ const ContinuiteMerci: React.FC = () => {
             </div>
             <Contact />
           </Carte>
+        ) : ecran === 'a_verifier' ? (
+          <AVerifier session={session} />
         ) : session.type === 'a_la_carte' ? (
           <ALaCarte />
         ) : (

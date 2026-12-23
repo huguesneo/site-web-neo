@@ -1,5 +1,5 @@
 'use client';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Loader2, ShieldCheck } from 'lucide-react';
 import { checkoutCarte, checkoutNaturo, checkoutPublic, ErreurContinuite } from '@/lib/continuite/api';
 import {
@@ -11,14 +11,18 @@ import {
   dateLongue,
 } from '@/lib/continuite/contenu';
 import type { ApercuNaturo, Coordonnees, Duree, Palier, Prix, Utm } from '@/lib/continuite/types';
+import { lireBlocage, payerVente } from '@/lib/continuite/blocage';
+import { verifierFenetre } from '@/lib/helcim/fenetre';
+import { suiteCheckout, urlMerci, type Attente } from '@/lib/helcim/paiement';
 import ChampsCoordonnees, {
   focusPremiereErreur,
   valider,
   type ErreursChamps,
 } from '@/components/continuite/ChampsCoordonnees';
 import CheckoutIntegre from '@/components/continuite/CheckoutIntegre';
+import EcranAttente from '@/components/continuite/EcranAttente';
 import Turnstile from '@/components/continuite/Turnstile';
-import { MessageErreur } from '@/components/continuite/Etats';
+import { MessageErreur, PaiementBloque } from '@/components/continuite/Etats';
 
 export type Commande = { type: 'abonnement'; palier: Palier; duree: Duree; prix: Prix } | { type: 'carte' };
 
@@ -44,6 +48,12 @@ const VIDE: Coordonnees = { prenom: '', nom: '', courriel: '', telephone: '' };
 const TOUS: (keyof Coordonnees)[] = ['prenom', 'nom', 'courriel', 'telephone'];
 const SANS_TELEPHONE: (keyof Coordonnees)[] = ['prenom', 'nom', 'courriel'];
 
+const TEXTES_ATTENTE: Record<Attente | 'merci', string> = {
+  confirmation: 'On confirme ton paiement.',
+  verification: 'On vérifie si un paiement est passé.',
+  merci: 'On t’amène à ta confirmation.',
+};
+
 const estErreurJeton = (e: unknown) =>
   e instanceof ErreurContinuite && (e.code === 'jeton_invalide' || e.code === 'jeton_expire');
 
@@ -58,6 +68,13 @@ export default function SectionPaiement({ commande, source, utm, onRevenirAuxFor
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const [clientSecret, setClientSecret] = useState<string | null>(null);
+  const [attente, setAttente] = useState<Attente | 'merci' | null>(null);
+  // Le paiement est peut-être passé : plus aucun formulaire, même pour un autre forfait.
+  // Lu au premier rendu, avant tout formulaire. Jamais rendu par le serveur : les
+  // pages attendent l'offre avant de monter cette section.
+  const [bloque, setBloque] = useState<string | null>(() => lireBlocage());
+  const [vientDeBloquer, setVientDeBloquer] = useState(false);
+  const refBloque = useRef<HTMLDivElement>(null);
 
   const abonnement = commande.type === 'abonnement';
   const cleCommande = abonnement ? commande.prix.price_id : 'carte';
@@ -68,8 +85,38 @@ export default function SectionPaiement({ commande, source, utm, onRevenirAuxFor
     setErreur(null);
   }, [cleCommande]);
 
+  useEffect(() => {
+    if (vientDeBloquer) refBloque.current?.scrollIntoView({ block: 'center' });
+  }, [vientDeBloquer]);
+
   // Champs : tous requis en public ; à la naturo, téléphone facultatif ; cliente du jeton : verrouillés.
   const requis = cliente ? [] : source.type === 'public' ? TOUS : SANS_TELEPHONE;
+
+  // Le jeton Turnstile est à usage unique : on en demande un nouveau.
+  const renouvelerTurnstile = () => {
+    if (source.type !== 'public') return;
+    setTurnstile(null);
+    setCleTurnstile((n) => n + 1);
+  };
+
+  // Remplace la page, comme un retour de Stripe : « Précédent » ne ramène pas au paiement.
+  const allerAuMerci = (sessionId: string) => {
+    setAttente('merci');
+    window.location.replace(urlMerci(sessionId));
+  };
+
+  const payerDansLaFenetre = async (checkoutToken: string, sessionId: string, pour: string) => {
+    const issue = await payerVente({ checkoutToken, pour, onAttente: setAttente });
+    if (issue.etat === 'approuve') return allerAuMerci(sessionId);
+    setAttente(null);
+    if (issue.etat === 'erreur') {
+      setBloque(issue.message);
+      setVientDeBloquer(true);
+      return;
+    }
+    setErreur(issue.message);
+    renouvelerTurnstile();
+  };
 
   const soumettre = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -93,8 +140,17 @@ export default function SectionPaiement({ commande, source, utm, onRevenirAuxFor
         .filter(([, v]) => v),
     ) as Partial<Coordonnees>;
 
+    // Le serveur choisit le processeur par produit et par courriel : une fenêtre Helcim
+    // qui n'a pas pu s'ouvrir ne dit rien des autres achats.
+    const pour = `${commande.type} ${coord.courriel.trim().toLowerCase()}`;
+
     setEnvoi(true);
     try {
+      const panne = await verifierFenetre(pour);
+      if (panne) {
+        setErreur(panne);
+        return;
+      }
       let reponse;
       if (!abonnement) {
         reponse = await checkoutCarte({
@@ -122,18 +178,18 @@ export default function SectionPaiement({ commande, source, utm, onRevenirAuxFor
           utm,
         });
       }
-      setClientSecret(reponse.client_secret);
+      const suite = suiteCheckout(reponse);
+      if (!suite) throw new ErreurContinuite('erreur_serveur');
+      if (suite.type === 'stripe') setClientSecret(suite.clientSecret);
+      else if (suite.type === 'merci') allerAuMerci(suite.sessionId);
+      else await payerDansLaFenetre(suite.checkoutToken, suite.sessionId, pour);
     } catch (err) {
       if (source.type === 'naturo' && estErreurJeton(err)) {
         source.onJetonExpire();
         return;
       }
       setErreur(err instanceof ErreurContinuite ? err.message : 'Un problème est survenu. Réessaie dans un instant.');
-      if (source.type === 'public') {
-        // Le jeton Turnstile est à usage unique : on en demande un nouveau.
-        setTurnstile(null);
-        setCleTurnstile((n) => n + 1);
-      }
+      renouvelerTurnstile();
     } finally {
       setEnvoi(false);
     }
@@ -150,12 +206,13 @@ export default function SectionPaiement({ commande, source, utm, onRevenirAuxFor
 
   return (
     <div className="flex flex-col gap-5">
+      {attente && <EcranAttente texte={TEXTES_ATTENTE[attente]} />}
       <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 px-5 py-4 bg-[#EBF8F7] rounded-[14px] text-[15px]">
         <span className="font-bold">{recapNom}</span>
         <span>{recapPrix}</span>
       </div>
 
-      {!abonnement && onRevenirAuxForfaits && !clientSecret && (
+      {!abonnement && onRevenirAuxForfaits && !clientSecret && !bloque && (
         <button
           type="button"
           onClick={onRevenirAuxForfaits}
@@ -165,7 +222,11 @@ export default function SectionPaiement({ commande, source, utm, onRevenirAuxFor
         </button>
       )}
 
-      {clientSecret ? (
+      {bloque ? (
+        <div ref={refBloque}>
+          <PaiementBloque message={bloque} />
+        </div>
+      ) : clientSecret ? (
         <>
           <CheckoutIntegre clientSecret={clientSecret} />
           <button
@@ -246,7 +307,7 @@ export default function SectionPaiement({ commande, source, utm, onRevenirAuxFor
           )}
           <p className="m-0 text-[13px] text-[#4A5455] flex items-center justify-center gap-2">
             <ShieldCheck className="w-4 h-4 text-[#007F78]" aria-hidden="true" />
-            Paiement sécurisé par Stripe. Ta carte n’est jamais conservée par NEO.
+            Paiement sécurisé. Ta carte n’est jamais conservée par NEO.
           </p>
         </form>
       )}
