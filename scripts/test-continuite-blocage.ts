@@ -47,6 +47,27 @@ globalThis.fetch = (async () => {
   nav.etat.script = 'charge';
   check('module revenu : la vente peut être demandée', (await verifierFenetre()) === null && !!w.appendHelcimPayIframe);
 
+  console.log('module bloqué, par achat');
+  delete w.appendHelcimPayIframe;
+  nav.etat.script = 'echec';
+  const payerPour = (pour: string) => B.payerVente({ checkoutToken: 'chk', pour, onAttente: () => {} });
+  const essayer = async (faire: () => Promise<unknown>) => { const n = nav.etat.scriptsAjoutes.length; const r = await faire(); return { r: r as any, charges: nav.etat.scriptsAjoutes.length - n }; };
+  const ABO = 'abonnement marie@exemple.ca', CARTE = 'carte marie@exemple.ca';
+  let e = await essayer(() => payerPour(ABO));
+  check('Helcim a répondu pour l’abonnement, module injoignable', e.r.etat === 'annule', e);
+  e = await essayer(() => verifierFenetre(CARTE));
+  check('l’autre produit (Stripe peut-être) : aucun message, script jamais chargé', e.r === null && e.charges === 0, e);
+  e = await essayer(() => verifierFenetre('abonnement autre@exemple.ca'));
+  check('le même produit, un autre courriel : pareil', e.r === null && e.charges === 0, e);
+  e = await essayer(() => verifierFenetre());
+  check('sans achat nommé : pareil', e.r === null && e.charges === 0, e);
+  e = await essayer(() => verifierFenetre(ABO));
+  check('le même achat : vérifié avant de demander une vente', /n’a pas pu s’ouvrir/.test(e.r) && e.charges === 1, e);
+  e = await essayer(() => payerPour(CARTE));
+  check('les deux chez Helcim : chacun est retenu', /n’a pas pu s’ouvrir/.test(await verifierFenetre(CARTE) ?? '') && /n’a pas pu s’ouvrir/.test(await verifierFenetre(ABO) ?? ''), e);
+  nav.etat.script = 'charge';
+  check('module revenu : les deux repartent', (await verifierFenetre(CARTE)) === null && (await verifierFenetre(ABO)) === null);
+
   console.log('blocage gardé');
   const BRUT = { data: { transactionId: '1' }, hash: 'h' };
   async function jouer(evenement: string, r: typeof reponse) {

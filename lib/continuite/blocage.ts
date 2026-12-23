@@ -46,9 +46,10 @@ export function lireBlocage(maintenant = Date.now()): string | null {
 }
 
 /** `payer`, avec un blocage gardé dès que la fenêtre répond et jusqu'à une issue sûre. */
-export async function payerVente(a: { checkoutToken: string; onAttente: (quoi: Attente) => void }) {
+export async function payerVente(a: { checkoutToken: string; pour?: string; onAttente: (quoi: Attente) => void }) {
   const issue = await payer({
     checkoutToken: a.checkoutToken,
+    pour: a.pour,
     onAttente: (quoi) => {
       garderBlocage(EN_SUSPENS);
       a.onAttente(quoi);

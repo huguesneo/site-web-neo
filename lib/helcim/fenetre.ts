@@ -79,6 +79,8 @@ type Options = {
    * ignorée. Ne pas utiliser ailleurs.
    */
   commeBoutique?: boolean;
+  /** Quel achat : le même texte que pour `verifierFenetre`. */
+  pour?: string;
 };
 
 async function modulePret(): Promise<boolean> {
@@ -92,23 +94,26 @@ async function modulePret(): Promise<boolean> {
   return false;
 }
 
-let moduleEnPanne = false;
+/** Les achats que le serveur a confiés à Helcim, et pour lesquels le module a manqué. */
+const enPanne = new Set<string>();
 /**
  * À appeler avant de demander une vente. La page ne connaît pas encore le
- * processeur : rien n'est chargé, sauf si le module vient de manquer à une
- * fenêtre. Sans ça, chaque clic laisserait une session ouverte chez le serveur,
+ * processeur : rien n'est chargé, sauf si le module vient de manquer à la
+ * fenêtre de CET achat (`pour`). Un autre passe peut-être par Stripe : il n'est
+ * ni bloqué, ni ralenti par un script de Helcim. Sans ça, chaque clic laisserait une session ouverte chez le serveur,
  * qui en refuse plus de 5 par courriel en 24 h, abandonnées comprises.
  * Rend le message à afficher, ou `null` : continuer.
  */
-export async function verifierFenetre(): Promise<string | null> {
-  if (!moduleEnPanne) return null;
-  moduleEnPanne = !(await modulePret());
-  return moduleEnPanne ? PAS_OUVERTE : null;
+export async function verifierFenetre(pour = ''): Promise<string | null> {
+  if (!enPanne.has(pour)) return null;
+  if (!(await modulePret())) return PAS_OUVERTE;
+  enPanne.clear(); // le module est là, pour tous
+  return null;
 }
 
 export async function ouvrirFenetreHelcim(o: Options): Promise<ResultatFenetre> {
   if (!(await modulePret())) {
-    moduleEnPanne = true;
+    enPanne.add(o.pour ?? '');
     return { etat: 'annule', message: PAS_OUVERTE };
   }
 

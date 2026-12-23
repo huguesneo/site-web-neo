@@ -105,8 +105,8 @@ export default function SectionPaiement({ commande, source, utm, onRevenirAuxFor
     window.location.replace(urlMerci(sessionId));
   };
 
-  const payerDansLaFenetre = async (checkoutToken: string, sessionId: string) => {
-    const issue = await payerVente({ checkoutToken, onAttente: setAttente });
+  const payerDansLaFenetre = async (checkoutToken: string, sessionId: string, pour: string) => {
+    const issue = await payerVente({ checkoutToken, pour, onAttente: setAttente });
     if (issue.etat === 'approuve') return allerAuMerci(sessionId);
     setAttente(null);
     if (issue.etat === 'erreur') {
@@ -140,9 +140,13 @@ export default function SectionPaiement({ commande, source, utm, onRevenirAuxFor
         .filter(([, v]) => v),
     ) as Partial<Coordonnees>;
 
+    // Le serveur choisit le processeur par produit et par courriel : une fenêtre Helcim
+    // qui n'a pas pu s'ouvrir ne dit rien des autres achats.
+    const pour = `${commande.type} ${coord.courriel.trim().toLowerCase()}`;
+
     setEnvoi(true);
     try {
-      const panne = await verifierFenetre();
+      const panne = await verifierFenetre(pour);
       if (panne) {
         setErreur(panne);
         return;
@@ -178,7 +182,7 @@ export default function SectionPaiement({ commande, source, utm, onRevenirAuxFor
       if (!suite) throw new ErreurContinuite('erreur_serveur');
       if (suite.type === 'stripe') setClientSecret(suite.clientSecret);
       else if (suite.type === 'merci') allerAuMerci(suite.sessionId);
-      else await payerDansLaFenetre(suite.checkoutToken, suite.sessionId);
+      else await payerDansLaFenetre(suite.checkoutToken, suite.sessionId, pour);
     } catch (err) {
       if (source.type === 'naturo' && estErreurJeton(err)) {
         source.onJetonExpire();

@@ -69,8 +69,10 @@ export type CheckoutReponse =
   | { deja_paye: true; session_id: string };
 
 export type Session = {
-  // complete | ouverte | expiree
+  // complete | ouverte | expiree | a_verifier. Seul « complete » permet de dire bienvenue.
   statut: string;
+  // Avec « a_verifier » seulement : recu | aucun | rembourse | inconnu.
+  paiement?: string | null;
   // « a_la_carte » pour une rencontre sans abonnement ; absent sinon.
   type?: string | null;
   palier: Palier | null;

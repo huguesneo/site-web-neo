@@ -44,11 +44,14 @@ export type Attente = 'confirmation' | 'verification';
 /** `debite` : pour une nouvelle carte, ce qu'est devenue la période impayée. */
 export async function payer(a: {
   checkoutToken: string;
+  /** Quel achat, pour `verifierFenetre`. */
+  pour?: string;
   onAttente: (quoi: Attente) => void;
 }): Promise<ResultatFenetre & { debite?: string }> {
   let debite: string | undefined;
   const issue = await ouvrirFenetreHelcim({
     checkoutToken: a.checkoutToken,
+    pour: a.pour,
     onConfirmation: () => a.onAttente('confirmation'),
     onFermeture: () => a.onAttente('verification'),
     confirmer: async (reponse) => {
