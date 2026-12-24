@@ -163,7 +163,17 @@ export const aujourdhuiMontreal = (): string => new Intl.DateTimeFormat('en-CA',
 
 const finLe = (fin: string) => `ton abonnement se termine le ${dateLongue(fin)}. Rien ne sera débité à partir de cette date.`;
 
-export function choixAnnulation(a: Abonnement): { type: 'possible' } | { type: 'programmee' | 'impossible'; texte: string } {
+/**
+ * Changer de forfait et annuler se font dans l'app : le calcul, le 50 % offert et
+ * la balance y sont. L'app s'ouvre sur le geste demandé. En retard ou suspendue,
+ * elle annule ici : l'app ne le lui permet pas.
+ */
+export const URL_APP_WEB = 'https://app.neoperformance.ca';
+export const lienApp = (geste: 'changer' | 'annuler'): string => `${URL_APP_WEB}/?tab=abonnement&geste=${geste}`;
+
+export function choixAnnulation(a: Abonnement): { type: 'app' } | { type: 'possible' } | { type: 'programmee' | 'impossible'; texte: string } {
+  const programmee = !a.annulation.possible && !!a.annulation.fin;
+  if ((a.statut === 'actif' || a.statut === 'essai') && !a.en_verification && !programmee) return { type: 'app' };
   if (a.annulation.possible) return { type: 'possible' };
   if (a.annulation.fin) return { type: 'programmee', texte: `Ton annulation est faite : ${finLe(a.annulation.fin)}` };
   if (a.en_verification) {

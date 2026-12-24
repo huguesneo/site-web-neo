@@ -6,11 +6,13 @@ import { LOGO_URL } from '@/constants';
 import { annulerAbonnement, lireAbonnement, ouvrirNouvelleCarte } from '@/lib/abonnement/api';
 import {
   LIEN_INVALIDE,
+  URL_APP_WEB,
   apresFenetre,
   aujourdhuiMontreal,
   avantFenetre,
   avisAnnulation,
   choixAnnulation,
+  lienApp,
   memeAnnonce,
   peutChangerCarte,
   prendreJeton,
@@ -26,7 +28,7 @@ import { Chargement, MessageErreur } from '@/components/continuite/Etats';
 
 /*
   « Ton abonnement » : la carte, le montant dû, les paiements passés, une
-  nouvelle carte, l'annulation. Les règles et les textes sont dans
+  nouvelle carte, l'annulation ou un autre forfait. Les règles et les textes sont dans
   lib/abonnement/logique.ts ; tout vient de l'endpoint `abonnement-carte`.
 
   Aucun <Link> ici : Next.js précharge ses liens en joignant l'état de la page,
@@ -34,7 +36,6 @@ import { Chargement, MessageErreur } from '@/components/continuite/Etats';
 */
 
 const CLE_JETON = 'neo_abonnement_jeton';
-const URL_APP_WEB = 'https://app.neoperformance.ca';
 
 type Vue = { type: 'chargement' | 'invalide' | 'annulee' | 'pret' } | { type: 'erreur'; message: string };
 
@@ -42,6 +43,8 @@ const BOUTON =
   'flex items-center justify-center gap-2 w-full min-h-14 px-6 rounded-full border-2 text-[17px] font-bold disabled:opacity-60 disabled:cursor-wait focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#007F78]';
 const BOUTON_PLEIN = `${BOUTON} border-[#007F78] bg-[#007F78] text-white hover:bg-[#00615C] hover:border-[#00615C]`;
 const BOUTON_CONTOUR = `${BOUTON} border-[#1A1A1A] bg-white text-[#1A1A1A] hover:bg-[#F3F5F5]`;
+const LIEN_TEXTE =
+  'self-start inline-flex items-center min-h-11 text-[15px] font-bold text-[#007F78] underline underline-offset-[3px] disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#007F78]';
 
 function Bloc({ titre, children }: { titre?: string; children: React.ReactNode }) {
   return (
@@ -324,8 +327,28 @@ const AbonnementCarte: React.FC = () => {
           )}
         </Bloc>
 
+        {annulation.type === 'app' && (
+          <Bloc titre="Ton forfait">
+            <p className="m-0 text-[15px] leading-relaxed text-[#4A5455]">
+              Un autre forfait ou une autre durée : tu vois le prix et la date avant de confirmer, dans l’app NEO.
+            </p>
+            <a href={lienApp('changer')} className={BOUTON_CONTOUR}>
+              Changer de forfait
+            </a>
+          </Bloc>
+        )}
+
         <Bloc titre="Annuler">
-          {annulation.type !== 'possible' ? (
+          {annulation.type === 'app' ? (
+            <>
+              <p className="m-0 text-[15px] leading-relaxed text-[#4A5455]">
+                L’annulation se fait dans l’app NEO, avec ton compte. Tu n’arrives pas à te connecter ? Écris-nous à info@neoperformance.ca.
+              </p>
+              <a href={lienApp('annuler')} className={LIEN_TEXTE}>
+                Annuler mon abonnement
+              </a>
+            </>
+          ) : annulation.type !== 'possible' ? (
             <p className="m-0 text-[15px] leading-relaxed text-[#4A5455] break-words">{annulation.texte}</p>
           ) : confirmation ? (
             <div role="group" aria-labelledby="titre-annulation" className="flex flex-col gap-4">
@@ -346,7 +369,7 @@ const AbonnementCarte: React.FC = () => {
               type="button"
               onClick={demanderAnnulation}
               disabled={!!occupe}
-              className="self-start min-h-11 text-[15px] font-bold text-[#007F78] underline underline-offset-[3px] disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#007F78]"
+              className={LIEN_TEXTE}
             >
               Annuler mon abonnement
             </button>

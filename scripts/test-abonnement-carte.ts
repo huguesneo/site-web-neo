@@ -110,10 +110,14 @@ globalThis.fetch = (async (url: any, init: any) => {
   check('à venir : date de fin et accès jusque-là', /8 novembre 2026/.test(avis({})) && /accès jusque-là/.test(avis({})), avis({}));
   const susp = avis({ statut: 'suspendu', montant_du_cents: 8508, annulation: { possible: true, fin: J } });
   check('suspendu : tout de suite, période impayée effacée', /tout de suite/.test(susp) && /ne te sera pas facturé/.test(susp) && !/accès jusque-là/.test(susp), susp);
-  check('possible', L.choixAnnulation(BASE).type === 'possible');
+  const choix = (a: Partial<typeof BASE>) => L.choixAnnulation({ ...BASE, ...a }).type;
+  const engagee = { annulation: { possible: false, fin: null } };
+  check('active ou en essai, engagée ou non : dans l’app', ['actif', 'essai'].every((statut) => choix({ statut }) === 'app' && choix({ statut, ...engagee }) === 'app'));
+  check('en retard ou suspendue : elle annule ici', ['en_retard', 'suspendu'].every((statut) => choix({ statut, annulation: { possible: true, fin: J } }) === 'possible'));
+  check('l’app s’ouvre sur le geste', L.lienApp('annuler') === 'https://app.neoperformance.ca/?tab=abonnement&geste=annuler' && L.lienApp('changer').endsWith('geste=changer'));
   check('déjà programmée : date', memes(L.choixAnnulation({ ...BASE, annulation: { possible: false, fin: '2026-11-08' } }), { type: 'programmee', texte: 'Ton annulation est faite : ton abonnement se termine le 8 novembre 2026. Rien ne sera débité à partir de cette date.' }), L.choixAnnulation({ ...BASE, annulation: { possible: false, fin: '2026-11-08' } }));
-  const eng: any = L.choixAnnulation({ ...BASE, annulation: { possible: false, fin: null } });
-  check('engagement en cours : pas de bouton, une explication', eng.type === 'impossible' && /engagement/.test(eng.texte), eng);
+  const eng: any = L.choixAnnulation({ ...BASE, statut: 'en_retard', annulation: { possible: false, fin: null } });
+  check('en retard et engagée : pas de bouton, une explication', eng.type === 'impossible' && /engagement/.test(eng.texte), eng);
   const ver: any = L.choixAnnulation({ ...BASE, en_verification: true, annulation: { possible: false, fin: null } });
   check('en vérification : la vraie raison', ver.type === 'impossible' && /vérification/.test(ver.texte) && !/engagement/.test(ver.texte), ver);
   check('annuler 200', L.lireAnnulation({ statut: 200, corps: { ok: true } }).type === 'ok');
