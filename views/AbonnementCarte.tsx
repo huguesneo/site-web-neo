@@ -342,7 +342,7 @@ const AbonnementCarte: React.FC = () => {
           {annulation.type === 'app' ? (
             <>
               <p className="m-0 text-[15px] leading-relaxed text-[#4A5455]">
-                L’annulation se fait dans l’app NEO, avec ton compte. Tu n’arrives pas à te connecter ? Écris-nous à info@neoperformance.ca.
+                L’annulation se fait dans l’app NEO, avec ton compte. Tu n’arrives pas à te connecter&nbsp;? Écris-nous à info@neoperformance.ca.
               </p>
               <a href={lienApp('annuler')} className={LIEN_TEXTE}>
                 Annuler mon abonnement
