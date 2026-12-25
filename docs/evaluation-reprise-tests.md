@@ -17,6 +17,12 @@ Les paramètres servent seulement à préremplir le formulaire (une balise GHL n
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Clé de site Turnstile (partagée avec `/continuite`) |
 | `NEXT_PUBLIC_EVALUATION_REPRISE_MOCK` | `1` = tout simulé, en local seulement. **Jamais sur Netlify.** |
 
+## Deux processeurs
+
+`evaluation-reprise-checkout` choisit le processeur à chaque vente ; le site lit sa réponse, comme pour NEO Continuité : `{ client_secret }` (Stripe), `{ processeur: 'helcim', checkout_token, session_id }` (fenêtre Helcim) ou `{ deja_paye: true, session_id }` (droit à la réservation). La fenêtre Helcim est confirmée par `paiement-confirmer` et `paiement-abandonner`, à l'adresse de `NEXT_PUBLIC_CONTINUITE_API_URL`.
+
+Règles testées par `npx tsx scripts/test-evaluation-reprise-helcim.ts`. Conception : `docs/superpowers/specs/2026-12-25-evaluation-reprise-helcim-site-design.md`.
+
 ## Retirer la simulation (quand les endpoints sont déployés)
 
 1. Supprimer `lib/evaluation-reprise/mock.ts`.
@@ -27,7 +33,8 @@ Les paramètres servent seulement à préremplir le formulaire (une balise GHL n
 
 - `return_url` du Checkout : `https://www.neoperformance.ca/evaluation-reprise/reserver?session_id={CHECKOUT_SESSION_ID}`.
 - CORS : `https://www.neoperformance.ca`, `https://neoperformance.ca` et l'URL d'aperçu Netlify, avec l'en-tête `content-type`.
-- `evaluation-reprise-session` : `ouverte` et `expiree` renvoient à la page 1 ; `remboursee` affiche « Ce paiement a été remboursé » sans agenda ; toute autre valeur est traitée comme payée.
+- `evaluation-reprise-session` : `ouverte` et `expiree` renvoient à la page 1 ; `remboursee` affiche « Ce paiement a été remboursé » sans agenda ; `en_attente` est relu 5 fois en 20 secondes, puis affiche « On attend la confirmation de ton paiement » ; toute autre valeur est traitée comme payée.
+- Erreurs de `evaluation-reprise-session` : `session_invalide` affiche « Nous ne trouvons pas ton paiement ». Tout autre code, dont `verification_indisponible` (Stripe ou Helcim ne répond pas), affiche « On n’arrive pas à vérifier ton paiement ».
 - Courriel : le formulaire retire tous les espaces, passe en minuscules et valide avec la même expression que `evaluation-reprise-checkout` (254 caractères au plus, 64 avant le @) avant Turnstile et le Checkout (`lib/evaluation-reprise/courriel.ts`). Le code `courriel_invalide` du serveur affiche le texte du site (au « tu ») sous le champ courriel ; pour les autres codes, le message du serveur s'affiche tel quel.
 - `trop_de_tentatives` (créneaux et réservation) : le message du serveur est affiché tel quel.
 - `evaluation-reprise-session` renvoie aussi `prenom` et `naturo: { prenom } | null`, pour « Merci {prénom} … avec {naturo} » dès l'arrivée. Si l'un des deux est nul, la page dit « Merci, ton évaluation est payée » ou « avec ta naturopathe ».
@@ -50,6 +57,9 @@ Les paramètres servent seulement à préremplir le formulaire (une balise GHL n
 | Déjà réservée | `session_id=mock_er_reserve` |
 | Non payée | `session_id=mock_er_ouverte` (retour à la page 1) |
 | Remboursée | `session_id=mock_er_remboursee` |
+| Paiement pas confirmé | `session_id=mock_er_attente` |
+| Vérification en panne | `session_id=mock_er_panne` |
+| Déjà payée | courriel `+dejapaye` en page 1 |
 
 ## Tests en réel (à faire une fois les endpoints déployés)
 
@@ -61,6 +71,6 @@ Les paramètres servent seulement à préremplir le formulaire (une balise GHL n
 | R3 | Réservation clinique | Rendez-vous créé dans l'agenda de la naturo, confirmation avec adresse, courriel reçu |
 | R4 | Réservation en ligne | Confirmation « Le lien vidéo te sera envoyé par courriel. » |
 | R5 | Recharger `/reserver` après réservation | Confirmation, aucun nouveau choix possible |
-| R6 | Paiement abandonné puis `/reserver?session_id=<cs ouverte>` | Retour à la page 1 |
+| R6 | Paiement abandonné puis `/reserver?session_id=<cs ouverte>` | « On attend la confirmation de ton paiement », avec un lien vers la page 1 |
 | R7 | Indexation | `noindex, nofollow` sur les 2 pages, rien au sitemap ni au menu |
 | R8 | Après le test | Rembourser dans Stripe et annuler le rendez-vous |

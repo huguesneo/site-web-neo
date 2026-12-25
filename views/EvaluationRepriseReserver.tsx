@@ -1,5 +1,6 @@
 'use client';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Building2, CalendarCheck, CheckCircle2, ChevronLeft, ChevronRight, Loader2, MapPin, Video } from 'lucide-react';
 import { getCreneaux, getSession, messageErreur, reserver, ErreurReprise } from '@/lib/evaluation-reprise/api';
@@ -16,18 +17,20 @@ import {
   heureMontreal,
   prenomNaturo,
 } from '@/lib/evaluation-reprise/contenu';
+import { ecranReserver, paiementIntrouvable } from '@/lib/evaluation-reprise/reservation';
 import type { Creneaux, ModeRdv, Rdv, Session } from '@/lib/evaluation-reprise/types';
 import { Chargement, MessageErreur } from '@/components/continuite/Etats';
 import Cadre from '@/components/evaluation-reprise/Cadre';
 
 /*
-  Retour de Stripe Checkout : la cliente choisit son mode (clinique ou en
+  Retour du paiement (Stripe ou Helcim) : la cliente choisit son mode (clinique ou en
   ligne) puis son moment dans l'agenda de sa naturo, en heure de Montréal.
   La session n'est jamais considérée payée côté site : l'endpoint fait foi.
 */
 
-// Le contrat renvoie « ouverte » ou « expiree » ; les valeurs Stripe brutes sont acceptées par prudence.
-const NON_PAYEE = ['ouverte', 'expiree', 'open', 'expired'];
+// Paiement pas encore confirmé : la page redemande seule, puis explique quoi faire.
+const NOUVELLES_LECTURES = 5;
+const DELAI_MS = 4000;
 
 const Telephone = () => (
   <a href={TELEPHONE_LIEN} className="font-bold text-[#007F78] underline underline-offset-2 whitespace-nowrap">
@@ -41,7 +44,7 @@ const EvaluationRepriseReserver: React.FC = () => {
   const sessionId = params.get('session_id')?.trim() || '';
 
   const [session, setSession] = useState<Session | null>(null);
-  const [erreurSession, setErreurSession] = useState<string | null>(null);
+  const [erreurSession, setErreurSession] = useState<{ message: string; introuvable: boolean } | null>(null);
   const [essaiSession, setEssaiSession] = useState(0);
   const [rdv, setRdv] = useState<Rdv | null>(null);
 
@@ -65,21 +68,35 @@ const EvaluationRepriseReserver: React.FC = () => {
       return;
     }
     let actif = true;
+    let minuterie: ReturnType<typeof setTimeout> | undefined;
     setErreurSession(null);
-    getSession(sessionId)
-      .then((s) => {
-        if (!actif) return;
-        if (NON_PAYEE.includes(s.statut)) {
-          router.replace('/evaluation-reprise');
-          return;
-        }
-        setSession(s);
-        setNaturo((n) => prenomNaturo(s.naturo) || s.rdv?.naturo_prenom || n);
-        if (s.deja_reserve && s.rdv) setRdv(s.rdv);
-      })
-      .catch((e) => actif && setErreurSession(messageErreur(e)));
+    const lire = (restantes: number) => {
+      getSession(sessionId)
+        .then((s) => {
+          if (!actif) return;
+          const ecran = ecranReserver(s.statut);
+          if (ecran === 'non_payee') {
+            router.replace('/evaluation-reprise');
+            return;
+          }
+          if (ecran === 'en_attente' && restantes > 0) {
+            minuterie = setTimeout(() => lire(restantes - 1), DELAI_MS);
+            return;
+          }
+          setSession(s);
+          setNaturo((n) => prenomNaturo(s.naturo) || s.rdv?.naturo_prenom || n);
+          if (s.deja_reserve && s.rdv) setRdv(s.rdv);
+        })
+        .catch((e) => {
+          if (!actif) return;
+          const code = e instanceof ErreurReprise ? e.code : '';
+          setErreurSession({ message: messageErreur(e), introuvable: paiementIntrouvable(code) });
+        });
+    };
+    lire(NOUVELLES_LECTURES);
     return () => {
       actif = false;
+      clearTimeout(minuterie);
     };
   }, [sessionId, router, essaiSession]);
 
@@ -138,8 +155,7 @@ const EvaluationRepriseReserver: React.FC = () => {
       const code = e instanceof ErreurReprise ? e.code : '';
       if (code === 'deja_reserve') {
         // Réservée entre-temps (autre onglet, double clic) : on affiche la confirmation.
-        setSession(null);
-        setEssaiSession((n) => n + 1);
+        relire();
       } else if (code === 'creneau_indisponible') {
         setAvis(messageErreur(e));
         await chargerCreneaux(mode, debut);
@@ -151,12 +167,20 @@ const EvaluationRepriseReserver: React.FC = () => {
     }
   };
 
+  const relire = () => {
+    setSession(null);
+    setErreurSession(null);
+    setEssaiSession((n) => n + 1);
+  };
+
   if (erreurSession) {
     return (
       <Cadre>
         <div className="max-w-[560px] mx-auto px-4 py-12 flex flex-col gap-5">
-          <h1 className="m-0 text-2xl font-extrabold">Nous ne trouvons pas ton paiement</h1>
-          <MessageErreur message={erreurSession} onReessayer={() => setEssaiSession((n) => n + 1)} />
+          <h1 className="m-0 text-2xl font-extrabold">
+            {erreurSession.introuvable ? 'Nous ne trouvons pas ton paiement' : 'On n’arrive pas à vérifier ton paiement'}
+          </h1>
+          <MessageErreur message={erreurSession.message} onReessayer={relire} />
           <p className="m-0 text-[15px] leading-relaxed text-[#4A5455]">
             Si ton paiement a été accepté, ta place est réservée. Appelle-nous au <Telephone /> et on choisit ton
             moment ensemble.
@@ -174,7 +198,36 @@ const EvaluationRepriseReserver: React.FC = () => {
     );
   }
 
-  if (session.statut === 'remboursee') {
+  const ecran = ecranReserver(session.statut);
+
+  if (ecran === 'en_attente') {
+    return (
+      <Cadre>
+        <div className="max-w-[560px] mx-auto px-4 py-12 flex flex-col gap-4 text-center">
+          <h1 className="m-0 text-2xl font-extrabold">On attend la confirmation de ton paiement</h1>
+          <p className="m-0 text-[15px] leading-relaxed text-[#4A5455]">
+            Si tu as payé, ne repaie pas : reviens sur cette page dans quelques minutes pour choisir ton moment, ou
+            appelle-nous au <Telephone />.
+          </p>
+          <button
+            type="button"
+            onClick={relire}
+            className="self-center inline-flex items-center justify-center min-h-12 px-8 rounded-full border-2 border-[#007F78] bg-[#007F78] text-white text-base font-bold hover:bg-[#00615C] hover:border-[#00615C] focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#007F78]"
+          >
+            Vérifier de nouveau
+          </button>
+          {/* Stripe rend aussi « en attente » pour un formulaire jamais terminé. Chez Helcim, c'est un paiement reçu. */}
+          {!sessionId.startsWith('hlc_') && (
+            <Link href="/evaluation-reprise" className="self-center text-sm font-bold text-[#007F78] underline underline-offset-[3px] py-2">
+              Je n’ai pas terminé mon paiement
+            </Link>
+          )}
+        </div>
+      </Cadre>
+    );
+  }
+
+  if (ecran === 'remboursee') {
     return (
       <Cadre>
         <div className="max-w-[560px] mx-auto px-4 py-12 flex flex-col gap-4 text-center">

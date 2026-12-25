@@ -18,6 +18,7 @@
     - courriel « +invalide »  : courriel_invalide renvoyé par le serveur
     - courriel « +aucun »    : la session simulée n'aura aucun créneau
     - courriel « +conflit »  : le premier créneau choisi sera déjà pris
+    - courriel « +dejapaye » : déjà payée, aucune fenêtre (droit à la page 2)
     Page 2 (session_id)
     - mock_er_paye           : payée, naturo Julie
     - mock_er_sans-naturo    : payée, naturo attribuée par l'app (Sophie)
@@ -26,6 +27,8 @@
     - mock_er_reserve        : déjà réservée (affiche la confirmation)
     - mock_er_ouverte        : non payée (retour à la page 1)
     - mock_er_remboursee     : remboursée (message, aucun choix possible)
+    - mock_er_attente        : paiement jamais confirmé
+    - mock_er_panne          : le serveur ne peut pas vérifier le paiement
 */
 import { ErreurReprise } from './erreurs';
 import { FUSEAU, ajouterJours, aujourdhui } from './contenu';
@@ -76,6 +79,7 @@ export async function creerCheckout(r: CheckoutRequete): Promise<CheckoutReponse
   if (r.courriel.includes('+captcha')) throw new ErreurReprise('captcha_invalide', 'La vérification anti-robot n’a pas fonctionné. Recharge la page et réessaie.');
   if (r.courriel.includes('+invalide')) throw new ErreurReprise('courriel_invalide', 'Ce courriel n’est pas valide (réponse du serveur).');
   if (r.courriel.includes('+serveur')) throw new ErreurReprise('erreur_serveur', 'Un problème est survenu de notre côté. Réessaie dans un instant.');
+  if (r.courriel.includes('+dejapaye')) return { deja_paye: true, session_id: 'mock_er_paye' };
   const scenario = r.courriel.includes('+aucun')
     ? 'aucun'
     : r.courriel.includes('+conflit')
@@ -89,6 +93,8 @@ export async function creerCheckout(r: CheckoutRequete): Promise<CheckoutReponse
 export async function getSession(sessionId: string): Promise<Session> {
   await attendre(500);
   if (!sessionId.startsWith('mock_er_')) throw new ErreurReprise('session_introuvable', 'Nous ne trouvons pas ce paiement.');
+  if (sessionId.includes('panne')) throw new ErreurReprise('verification_indisponible', 'On n’arrive pas à vérifier ton paiement pour l’instant. Réessaie dans un instant.');
+  if (sessionId.includes('attente')) return { statut: 'en_attente', deja_reserve: false, prenom: 'Marie', naturo: { prenom: 'Julie' } };
   if (sessionId.includes('remboursee')) return { statut: 'remboursee', deja_reserve: false, prenom: 'Marie', naturo: { prenom: 'Julie' } };
   if (sessionId.includes('ouverte')) return { statut: 'ouverte', deja_reserve: false, prenom: null, naturo: null };
   const rdv = lireReservations()[sessionId];
