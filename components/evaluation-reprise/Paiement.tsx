@@ -1,9 +1,13 @@
 'use client';
-import React, { useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, ShieldCheck } from 'lucide-react';
 import { creerCheckout, messageErreur, ErreurReprise } from '@/lib/evaluation-reprise/api';
 import { MESSAGE_COURRIEL_INVALIDE, courrielValide, normaliserCourriel } from '@/lib/evaluation-reprise/courriel';
+import { urlReserver } from '@/lib/evaluation-reprise/reservation';
+import { lireBlocage, payerVente } from '@/lib/continuite/blocage';
+import { verifierFenetre } from '@/lib/helcim/fenetre';
+import { suiteCheckout, type Attente } from '@/lib/helcim/paiement';
 import type { Coordonnees, Utm } from '@/lib/continuite/types';
 import ChampsCoordonnees, {
   focusPremiereErreur,
@@ -11,8 +15,9 @@ import ChampsCoordonnees, {
   type ErreursChamps,
 } from '@/components/continuite/ChampsCoordonnees';
 import CheckoutIntegre from '@/components/continuite/CheckoutIntegre';
+import EcranAttente from '@/components/continuite/EcranAttente';
 import Turnstile from '@/components/continuite/Turnstile';
-import { MessageErreur } from '@/components/continuite/Etats';
+import { MessageErreur, PaiementBloque } from '@/components/continuite/Etats';
 
 const TOUS: (keyof Coordonnees)[] = ['prenom', 'nom', 'courriel', 'telephone'];
 
@@ -22,10 +27,18 @@ type Props = {
   utm: Utm;
 };
 
+const TEXTES_ATTENTE: Record<Attente | 'reserver', string> = {
+  confirmation: 'On confirme ton paiement.',
+  verification: 'On vérifie si un paiement est passé.',
+  reserver: 'On t’amène au choix de ton moment.',
+};
+
 /*
-  Coordonnées, Turnstile, puis Checkout intégré de Stripe sur la même page.
-  Au succès, Stripe redirige vers la return_url fixée par l'endpoint
-  (/evaluation-reprise/reserver?session_id=…).
+  Coordonnées, Turnstile, puis paiement sur la même page. Le serveur choisit le
+  processeur à chaque vente :
+    Stripe : Checkout intégré, qui redirige lui-même vers la return_url fixée par
+             l'endpoint (/evaluation-reprise/reserver?session_id=…).
+    Helcim : fenêtre par-dessus la page, confirmée par l'app NEO, puis même adresse.
 */
 export default function Paiement({ cid, initiales, utm }: Props) {
   const [coord, setCoord] = useState<Coordonnees>(initiales);
@@ -35,6 +48,43 @@ export default function Paiement({ cid, initiales, utm }: Props) {
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const [clientSecret, setClientSecret] = useState<string | null>(null);
+  const [attente, setAttente] = useState<Attente | 'reserver' | null>(null);
+  // Le paiement est peut-être passé : plus aucun formulaire.
+  const [bloque, setBloque] = useState<string | null>(null);
+  const [vientDeBloquer, setVientDeBloquer] = useState(false);
+  const refBloque = useRef<HTMLDivElement>(null);
+
+  // Lu avant le premier affichage, mais jamais pendant le rendu : le serveur ne connaît pas l'onglet.
+  useLayoutEffect(() => setBloque(lireBlocage()), []);
+
+  useEffect(() => {
+    if (vientDeBloquer) refBloque.current?.scrollIntoView({ block: 'center' });
+  }, [vientDeBloquer]);
+
+  // Le jeton Turnstile est à usage unique : on en demande un nouveau.
+  const renouvelerTurnstile = () => {
+    setTurnstile(null);
+    setCleTurnstile((n) => n + 1);
+  };
+
+  // Remplace la page, comme un retour de Stripe : « Précédent » ne ramène pas au paiement.
+  const allerReserver = (sessionId: string) => {
+    setAttente('reserver');
+    window.location.replace(urlReserver(sessionId));
+  };
+
+  const payerDansLaFenetre = async (checkoutToken: string, sessionId: string, pour: string) => {
+    const issue = await payerVente({ checkoutToken, pour, onAttente: setAttente });
+    if (issue.etat === 'approuve') return allerReserver(sessionId);
+    setAttente(null);
+    if (issue.etat === 'erreur') {
+      setBloque(issue.message);
+      setVientDeBloquer(true);
+      return;
+    }
+    setErreur(issue.message);
+    renouvelerTurnstile();
+  };
 
   const soumettre = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -55,9 +105,17 @@ export default function Paiement({ cid, initiales, utm }: Props) {
       return;
     }
 
+    // Pour ne revérifier la fenêtre Helcim que si elle vient de manquer à cet achat.
+    const pour = `evaluation ${courriel}`;
+
     setEnvoi(true);
     try {
-      const { client_secret } = await creerCheckout({
+      const panne = await verifierFenetre(pour);
+      if (panne) {
+        setErreur(panne);
+        return;
+      }
+      const reponse = await creerCheckout({
         ...(cid ? { cid } : {}),
         prenom: coord.prenom.trim(),
         nom: coord.nom.trim(),
@@ -66,7 +124,11 @@ export default function Paiement({ cid, initiales, utm }: Props) {
         turnstile_token: turnstile,
         utm,
       });
-      setClientSecret(client_secret);
+      const suite = suiteCheckout(reponse);
+      if (!suite) throw new ErreurReprise('erreur_serveur');
+      if (suite.type === 'stripe') setClientSecret(suite.clientSecret);
+      else if (suite.type === 'merci') allerReserver(suite.sessionId);
+      else await payerDansLaFenetre(suite.checkoutToken, suite.sessionId, pour);
     } catch (err) {
       if (err instanceof ErreurReprise && err.code === 'courriel_invalide') {
         // Sous le champ courriel, pas en bandeau général. Texte du site (au
@@ -77,13 +139,19 @@ export default function Paiement({ cid, initiales, utm }: Props) {
       } else {
         setErreur(messageErreur(err));
       }
-      // Le jeton Turnstile est à usage unique : on en demande un nouveau.
-      setTurnstile(null);
-      setCleTurnstile((n) => n + 1);
+      renouvelerTurnstile();
     } finally {
       setEnvoi(false);
     }
   };
+
+  if (bloque) {
+    return (
+      <div ref={refBloque}>
+        <PaiementBloque message={bloque} />
+      </div>
+    );
+  }
 
   if (clientSecret) {
     return (
@@ -106,6 +174,7 @@ export default function Paiement({ cid, initiales, utm }: Props) {
 
   return (
     <form onSubmit={soumettre} noValidate className="flex flex-col gap-5">
+      {attente && <EcranAttente texte={TEXTES_ATTENTE[attente]} />}
       <ChampsCoordonnees
         valeurs={coord}
         erreurs={erreursChamps}
@@ -132,7 +201,7 @@ export default function Paiement({ cid, initiales, utm }: Props) {
 
       <p className="m-0 text-[13px] text-[#4A5455] flex items-center justify-center gap-2 text-center">
         <ShieldCheck className="w-4 h-4 shrink-0 text-[#007F78]" aria-hidden="true" />
-        Paiement sécurisé par Stripe. Ta carte n’est jamais conservée par NEO.
+        Paiement sécurisé. Ta carte n’est jamais conservée par NEO.
       </p>
     </form>
   );
