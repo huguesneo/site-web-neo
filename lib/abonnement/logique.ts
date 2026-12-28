@@ -11,6 +11,8 @@ import { ANNULE, PAS_CONFIRME, REFUSE, type ResultatFenetre } from '@/lib/helcim
 */
 
 export type Abonnement = {
+  // Absent : serveur d'avant Léo sur Helcim.
+  produit?: string;
   forfait: string;
   // essai | actif | en_retard | suspendu
   statut: string;
@@ -22,7 +24,13 @@ export type Abonnement = {
   // `possible: false` avec une `fin` : annulation déjà programmée.
   annulation: { possible: boolean; fin: string | null };
   paiements: { date: string; montant_cents: number }[];
+  // Taxes comprises.
+  prochain_paiement?: Montant | null;
+  // Léo seulement : 50 % sur le prochain paiement, une fois par cliente. `montant_cents` : ce qu'elle paierait, taxes comprises.
+  offre_50?: { disponible: boolean; date: string | null; montant_cents: number | null };
 };
+
+export type Montant = { date: string; montant_cents: number };
 
 const COURRIEL = 'info@neoperformance.ca';
 export const LIEN_INVALIDE = `Ce lien n’est plus valide. Ouvre ton abonnement dans l’app ou écris-nous à ${COURRIEL}.`;
@@ -89,6 +97,13 @@ export function lireAnnulation({ statut, corps }: Reponse): { type: 'ok' } | { t
   return erreur(statut, 'On n’a pas pu confirmer ton annulation.');
 }
 
+export function lireOffreAcceptee({ statut, corps }: Reponse): { type: 'ok' } | { type: 'refus'; message: string } | Erreur {
+  if (statut === 200 && corps.ok === true) return { type: 'ok' };
+  if (statut === 409 && typeof corps.message === 'string') return { type: 'refus', message: corps.message };
+  // Le rabais est peut-être déjà noté. Le redemander est sans risque.
+  return erreur(statut, 'On n’a pas pu confirmer ton rabais.');
+}
+
 // ── L'affichage ──
 
 const STATUTS: Record<string, string> = {
@@ -104,6 +119,31 @@ export function texteCarte(carte: Abonnement['carte']): string {
   const nom = carte.quatre ? `${carte.marque ?? 'Carte'} se terminant par ${carte.quatre}` : (carte.marque ?? 'Carte enregistrée');
   return carte.expiration ? `${nom}, expire ${carte.expiration}` : nom;
 }
+
+// ── Léo ──
+
+export const estLeo = (a: Abonnement): boolean => (a.produit ? a.produit === 'leo' : a.forfait === 'Léo');
+
+const montant = (m?: { date?: string | null; montant_cents?: number | null } | null): Montant | null =>
+  typeof m?.date === 'string' && typeof m.montant_cents === 'number' && m.montant_cents > 0
+    ? { date: m.date, montant_cents: m.montant_cents }
+    : null;
+
+/** Léo seulement. Le serveur sait s'il en reste un, même après une annulation : on montre ce qu'il donne. */
+export const prochainPaiement = (a: Abonnement): Montant | null => (estLeo(a) ? montant(a.prochain_paiement) : null);
+
+/** L'offre à montrer avant de confirmer l'annulation. `null` : passer tout de suite à la confirmation. */
+export const offre50 = (a: Abonnement): Montant | null =>
+  estLeo(a) && a.annulation.possible && a.offre_50?.disponible === true ? montant(a.offre_50) : null;
+
+export function texteOffre(a: Abonnement, offre: Montant): string {
+  const habituel = prochainPaiement(a);
+  const lieu = habituel && habituel.montant_cents > offre.montant_cents ? ` au lieu de ${argent(habituel.montant_cents)}` : '';
+  return `Si tu gardes Léo, ton prochain paiement, le ${dateLongue(offre.date)}, sera de ${argent(offre.montant_cents)}${lieu}, taxes comprises. Ensuite, ton prix habituel revient. Tu peux annuler quand même plus tard.`;
+}
+
+export const texteOffreAcceptee = (m: Montant): string =>
+  `C’est noté : ton prochain paiement, le ${dateLongue(m.date)}, sera de ${argent(m.montant_cents)}, taxes comprises.`;
 
 // ── Changer de carte ──
 
@@ -167,18 +207,22 @@ const finLe = (fin: string) => `ton abonnement se termine le ${dateLongue(fin)}.
  * Changer de forfait et annuler se font dans l'app : le calcul, le 50 % offert et
  * la balance y sont. L'app s'ouvre sur le geste demandé. En retard ou suspendue,
  * elle annule ici : l'app ne le lui permet pas.
+ *
+ * Léo s'annule TOUJOURS ici : l'app envoie sur cette page, l'y renvoyer ferait
+ * une boucle.
  */
 export const URL_APP_WEB = 'https://app.neoperformance.ca';
 export const lienApp = (geste: 'changer' | 'annuler'): string => `${URL_APP_WEB}/?tab=abonnement&geste=${geste}`;
 
 export function choixAnnulation(a: Abonnement): { type: 'app' } | { type: 'possible' } | { type: 'programmee' | 'impossible'; texte: string } {
   const programmee = !a.annulation.possible && !!a.annulation.fin;
-  if ((a.statut === 'actif' || a.statut === 'essai') && !a.en_verification && !programmee) return { type: 'app' };
+  if (!estLeo(a) && (a.statut === 'actif' || a.statut === 'essai') && !a.en_verification && !programmee) return { type: 'app' };
   if (a.annulation.possible) return { type: 'possible' };
   if (a.annulation.fin) return { type: 'programmee', texte: `Ton annulation est faite : ${finLe(a.annulation.fin)}` };
   if (a.en_verification) {
     return { type: 'impossible', texte: 'Tu ne peux pas annuler pendant qu’un paiement est en cours de vérification. Reviens un peu plus tard.' };
   }
+  if (estLeo(a)) return { type: 'impossible', texte: `Tu ne peux pas annuler ici pour le moment. Écris-nous à ${COURRIEL}.` };
   return {
     type: 'impossible',
     texte: `Tu ne peux pas annuler ici pour le moment, par exemple parce que ton engagement est encore en cours. Une question ? Écris-nous à ${COURRIEL}.`,
