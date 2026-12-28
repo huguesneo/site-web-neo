@@ -5,8 +5,8 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: path.join(__dirname),
   images: {
     formats: ['image/webp', 'image/avif'],
-    // Seuls hôtes servant des images à next/image : le CDN Sanity (héro d'article)
-    // et WordPress/WooCommerce (images produits). Le logo est local. On évite le
+    // Seuls hôtes servant des images à next/image : le CDN Sanity (héro d'article),
+    // WordPress/WooCommerce et NEO Hub (images produits). Le logo est local. On évite le
     // joker `**` (n'importe quel domaine devient un proxy d'optimisation ouvert).
     remotePatterns: [
       {
@@ -18,6 +18,12 @@ const nextConfig: NextConfig = {
         protocol: 'https',
         hostname: 'wp.neoperformance.ca',
         pathname: '/wp-content/**',
+      },
+      {
+        // Photos de la boutique ajoutées dans NEO Hub
+        protocol: 'https',
+        hostname: 'cbqwrmyctsfdqmenczhm.supabase.co',
+        pathname: '/storage/v1/object/public/boutique-photos/**',
       },
     ],
   },
