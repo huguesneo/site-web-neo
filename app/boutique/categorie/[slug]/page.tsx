@@ -8,8 +8,9 @@ import { pageMetadata, SITE_URL } from '@/lib/seo';
 
 // Même cache que la boutique (10 min).
 export const revalidate = 600;
-// Seules les catégories définies dans data/categoriesBoutique.ts existent.
-export const dynamicParams = false;
+// Seules les catégories définies dans data/categoriesBoutique.ts existent : les autres font
+// notFound() plus bas. Pas de `dynamicParams = false` : après un rafraîchissement demandé par
+// NEO Hub, Next répondrait 404 aux vraies catégories au lieu de les reconstruire.
 
 export function generateStaticParams() {
   return CATEGORIES_BOUTIQUE.map((c) => ({ slug: c.slug }));
