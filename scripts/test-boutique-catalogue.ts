@@ -140,7 +140,7 @@ const essai = async (faire: () => Promise<unknown>) => { try { return await fair
   check('sans clé : 401', (await demander()).status === 401);
   check('mauvaise clé : 401', (await demander('autre')).status === 401);
   check('rien n’a été rafraîchi', rafraichis.length === 0);
-  check('bonne clé : tout le catalogue', (await demander('cle-rafraichir')).status === 200 && memes(rafraichis, ['#boutique', '/boutique (layout)', '/sitemap.xml']));
+  check('bonne clé : tout le catalogue', (await demander('cle-rafraichir')).status === 200 && memes(rafraichis, ['#boutique', '/boutique (layout)', '/api/products', '/sitemap.xml']));
   delete process.env.BOUTIQUE_CLE_RAFRAICHIR;
   check('variable absente : 401, même avec une clé vide', (await demander('')).status === 401 && (await demander('undefined')).status === 401);
 

@@ -19,6 +19,7 @@ export async function POST(req: Request) {
   }
   revalidateTag('boutique');
   revalidatePath('/boutique', 'layout');
+  revalidatePath('/api/products'); // lue par Léo
   revalidatePath('/sitemap.xml');
   return NextResponse.json({ ok: true });
 }
