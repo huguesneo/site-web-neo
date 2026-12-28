@@ -140,6 +140,10 @@ const essai = async (faire: () => Promise<unknown>) => { try { return await fair
   const change = parHub.map((p) => (p.slug === 'iso' ? { ...p, price: '51.00', images: [], variations: p.variations!.map((v) => ({ ...v, inStock: true })) } : p));
   check('prix, photos et stock d’un format', memes(comparerCatalogues(parWoo, change).map((e) => `${e.produit} : ${e.quoi}`), ['ATP LAB ISO : prix', 'ATP LAB ISO : photos', 'ATP LAB ISO : format Chocolat']));
   check('SIIP : des photos en plus dans le Hub, pas un écart', memes(comparerCatalogues(parWoo, parHub.map((p) => ({ ...p, images: [...p.images, 'x'] }))), []));
+  const invisibles = parWoo.map((p, i) => (i ? p : { ...p, images: [...p.images, p.images[0]], descriptionHtml: `${(p.descriptionHtml ?? '').replace(/></g, '>\n<')}\n`, variations: p.variations?.map((v) => ({ ...v, label: `${v.label} 5\u00a0$` })) }));
+  const hubInvisibles = parHub.map((p) => (p.id === parWoo[0].id ? { ...p, variations: p.variations?.map((v) => ({ ...v, label: `${v.label} 5 $` })) } : p));
+  check('photo en double, retours de ligne, espace insécable : pas un écart', memes(comparerCatalogues(invisibles, hubInvisibles), []));
+  check('deux mots collés dans une description : un écart', memes(comparerCatalogues(parWoo.map((p) => ({ ...p, descriptionHtml: '<p>un <strong>deux</strong></p>' })), parHub.map((p, i) => ({ ...p, descriptionHtml: i ? '<p>un <strong>deux</strong></p>' : '<p>un<strong>deux</strong></p>' }))).map((e) => e.quoi), ['description']));
   check('absent d’un côté', memes(comparerCatalogues(parWoo, parHub.slice(1)).map((e) => e.quoi), ['absent du Hub']) && memes(comparerCatalogues(parWoo.slice(1), parHub).map((e) => e.quoi), ['absent de WooCommerce']));
   check('ordre différent', memes(comparerCatalogues(parWoo, [...parHub].reverse()).map((e) => e.quoi), ['ordre']));
 
