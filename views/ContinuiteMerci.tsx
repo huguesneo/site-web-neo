@@ -7,6 +7,7 @@ import { getOffre, getSession } from '@/lib/continuite/api';
 import { NOMS_PALIERS, argent, creditCents, dateLongue } from '@/lib/continuite/contenu';
 import { ecranMerci, texteVerification } from '@/lib/continuite/merci';
 import type { Duree, Palier, Prix, Session } from '@/lib/continuite/types';
+import '@/lib/leo/mock';
 import { Chargement } from '@/components/continuite/Etats';
 
 const URL_APP_WEB = 'https://app.neoperformance.ca';
@@ -264,6 +265,23 @@ function ALaCarte() {
   );
 }
 
+function Leo() {
+  return (
+    <Carte>
+      <Entete titre="Léo est activé" sousTitre="Ton paiement est confirmé. Merci de ta confiance." />
+      <ProchaineEtape>
+        Ouvre l&apos;app NEO Performance, touche Messages, puis Léo. Tu peux lui écrire dès maintenant.
+      </ProchaineEtape>
+      <BoutonsApp />
+      <p className="flex gap-3 text-sm text-gray-700 leading-relaxed mt-6">
+        <Mail className="w-5 h-5 text-neo shrink-0" aria-hidden="true" />
+        <span>Ton reçu arrive par courriel.</span>
+      </p>
+      <Contact />
+    </Carte>
+  );
+}
+
 function Introuvable() {
   return (
     <Carte>
@@ -327,10 +345,10 @@ const ContinuiteMerci: React.FC = () => {
                 Aucun montant n&apos;a été prélevé. Tu peux reprendre ton inscription quand tu veux.
               </p>
               <Link
-                href="/continuite"
+                href={session.type === 'leo' ? '/abonnement-leo' : '/continuite'}
                 className="mt-6 inline-flex items-center justify-center px-8 py-3.5 text-base font-semibold rounded-full bg-neo text-white hover:bg-neo-600"
               >
-                Revenir aux forfaits
+                {session.type === 'leo' ? 'Revenir à Léo' : 'Revenir aux forfaits'}
               </Link>
             </div>
             <Contact />
@@ -339,6 +357,8 @@ const ContinuiteMerci: React.FC = () => {
           <AVerifier session={session} />
         ) : session.type === 'a_la_carte' ? (
           <ALaCarte />
+        ) : session.type === 'leo' ? (
+          <Leo />
         ) : (
           <Abonnement session={session} />
         )}

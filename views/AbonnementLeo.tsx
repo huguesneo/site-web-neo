@@ -1,8 +1,13 @@
 'use client';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ShieldCheck, Check, Copy } from 'lucide-react';
+import PaiementLeo from '@/components/leo/PaiementLeo';
+import { Chargement, PaiementBloque } from '@/components/continuite/Etats';
+import { lireBlocage } from '@/lib/continuite/blocage';
+import { getOffre } from '@/lib/leo/api';
+import { choisirFormulaire, estEssai, type Formulaire, type Formule, type OffreLeo } from '@/lib/leo/logique';
 
-type Plan = 'mensuel' | 'annuel';
+type Plan = Formule;
 
 /*
   Promo annuelle : 199,99 $ au lieu de 279,99 $ avec le code LEO.
@@ -29,7 +34,7 @@ const PLANS: Record<Plan, PlanConfig> = {
     label: 'Mensuel',
     price: '29,99 $',
     unit: '/ mois',
-    formTitle: 'Abonnement mensuel — 29,99 $ / mois',
+    formTitle: 'Abonnement mensuel : 29,99 $ / mois',
     formId: '3VzFi4tJm3NevuuujjSo',
     formName: 'Léo mensuel',
     height: 683,
@@ -38,7 +43,7 @@ const PLANS: Record<Plan, PlanConfig> = {
     label: 'Annuel',
     price: '279,99 $',
     unit: '/ an',
-    formTitle: 'Abonnement annuel — 279,99 $ / an',
+    formTitle: 'Abonnement annuel : 279,99 $ / an',
     formId: 'zoopPpxfWYt7sytvGuEj',
     formName: 'Léo annuel',
     height: 680,
@@ -121,11 +126,11 @@ const PromoCodeCallout: React.FC = () => {
   );
 };
 
-const AbonnementLeo: React.FC = () => {
-  const [plan, setPlan] = useState<Plan>('mensuel');
-  const [consent, setConsent] = useState(false);
-  const { promoActive, countdown } = usePromoCountdown();
-
+/*
+  Les deux formulaires GHL. form_embed.js ne s'occupe que des iframes présentes à
+  son chargement : il est donc ajouté ici, APRÈS elles, et jamais par la page.
+*/
+const FormulairesGhl: React.FC<{ plan: Plan }> = ({ plan }) => {
   useEffect(() => {
     const script = document.createElement('script');
     script.src = 'https://link.msgsndr.com/js/form_embed.js';
@@ -134,8 +139,97 @@ const AbonnementLeo: React.FC = () => {
     return () => { document.body.removeChild(script); };
   }, []);
 
+  /*
+    Les deux iframes restent montées en permanence et on bascule leur
+    visibilité en CSS. form_embed.js de GHL réenveloppe chaque iframe
+    dans ses propres divs au chargement ; si on démonte/remonte
+    l'iframe sélectionnée via le rendu conditionnel de React, React
+    perd la référence au nœud (déplacé par le script) et plante avec
+    "Failed to execute 'removeChild' on 'Node'" au changement de plan.
+    Le <div> racine, lui, n'est jamais déplacé : retirer tout le bloc est sûr.
+  */
+  return (
+    <div>
+      {(Object.keys(PLANS) as Plan[]).map((key) => (
+        // Visibilité portée par ce div, pas par l'iframe : le script GHL pose
+        // un style inline `display` directement sur l'iframe, qui l'emporterait
+        // sur la classe Tailwind `hidden` (spécificité du style inline).
+        <div key={PLANS[key].formId} className={key === plan ? 'block' : 'hidden'}>
+          <iframe
+            src={`https://api.leadconnectorhq.com/widget/form/${PLANS[key].formId}`}
+            id={`inline-${PLANS[key].formId}`}
+            data-layout="{'id':'INLINE'}"
+            data-trigger-type="alwaysShow"
+            data-trigger-value=""
+            data-activation-type="alwaysActivated"
+            data-activation-value=""
+            data-deactivation-type="neverDeactivate"
+            data-deactivation-value=""
+            data-form-name={PLANS[key].formName}
+            data-height={PLANS[key].height}
+            data-layout-iframe-id={`inline-${PLANS[key].formId}`}
+            data-form-id={PLANS[key].formId}
+            title={PLANS[key].formName}
+            className="w-full border-none h-[700px] block"
+          />
+        </div>
+      ))}
+    </div>
+  );
+};
+
+/*
+  Quel formulaire montrer. `null` : on attend la réponse du serveur, 5 s au plus.
+  Le bloc n'affiche alors aucun formulaire, seulement un chargement sous le
+  verrou du consentement : rien ne change sous les doigts de la cliente. Une fois
+  choisi, un formulaire GHL n'est plus jamais remplacé. Seul le contraire existe,
+  quand `leo-checkout` renvoie la cliente vers GHL.
+*/
+function useFormulaire() {
+  const [formulaire, setFormulaire] = useState<Formulaire | null>(null);
+  const [offre, setOffre] = useState<OffreLeo | null>(null);
+
+  useEffect(() => {
+    let actif = true;
+    getOffre().then((o) => {
+      if (!actif) return;
+      setOffre(o);
+      setFormulaire(choisirFormulaire(o, estEssai(window.location.search)));
+    });
+    return () => { actif = false; };
+  }, []);
+
+  return { formulaire, offre, passerAGhl: () => setFormulaire('ghl') };
+}
+
+const AbonnementLeo: React.FC = () => {
+  const [plan, setPlan] = useState<Plan>('mensuel');
+  const [consent, setConsent] = useState(false);
+  const { formulaire, offre, passerAGhl } = useFormulaire();
+  const promo = usePromoCountdown();
+  // Le code promo n'existe que dans les formulaires GHL.
+  const promoActive = promo.promoActive && formulaire === 'ghl';
+  const { countdown } = promo;
+  // Du clic sur « Payer » jusqu'à l'issue : la formule et le consentement ne bougent plus.
+  const [envoi, setEnvoi] = useState(false);
+  const [renvoyee, setRenvoyee] = useState(false);
+  // Un paiement est peut-être passé : plus aucun formulaire, ni Helcim, ni GHL.
+  const [bloque, setBloque] = useState<string | null>(null);
+  const refMessage = useRef<HTMLDivElement>(null);
+  const [vientDeChanger, setVientDeChanger] = useState(false);
+
+  // Lu avant le premier affichage, mais jamais pendant le rendu : le serveur ne connaît pas l'onglet.
+  useLayoutEffect(() => setBloque(lireBlocage()), []);
+
+  // Le bloc vient de changer après un clic : montrer pourquoi.
+  useEffect(() => {
+    if (!vientDeChanger) return;
+    refMessage.current?.focus({ preventScroll: true });
+    refMessage.current?.scrollIntoView({ block: 'center' });
+  }, [vientDeChanger]);
+
   const current = PLANS[plan];
-  const locked = !consent;
+  const locked = !consent && !bloque;
   const annualPromo = promoActive && plan === 'annuel';
   const formTitle = annualPromo
     ? `Abonnement annuel — ${PROMO_ANNUAL_PRICE} / an avec le code ${PROMO_CODE}`
@@ -181,6 +275,7 @@ const AbonnementLeo: React.FC = () => {
         <div className="grid gap-5 sm:grid-cols-2 mt-10">
           <button
             type="button"
+            disabled={envoi}
             onClick={() => setPlan('mensuel')}
             className={`relative text-left bg-white rounded-[20px] p-6 transition-all ${
               plan === 'mensuel'
@@ -211,6 +306,7 @@ const AbonnementLeo: React.FC = () => {
 
           <button
             type="button"
+            disabled={envoi}
             onClick={() => setPlan('annuel')}
             className={`relative text-left bg-white rounded-[20px] p-6 transition-all ${
               plan === 'annuel'
@@ -273,12 +369,13 @@ const AbonnementLeo: React.FC = () => {
             <input
               type="checkbox"
               checked={consent}
+              disabled={envoi}
               onChange={(e) => setConsent(e.target.checked)}
               className="w-[22px] h-[22px] min-w-[22px] mt-0.5 accent-neo cursor-pointer"
             />
             <span className="text-sm leading-relaxed text-gray-700">
-              Je comprends qu&apos;il s&apos;agit d&apos;un <strong className="font-bold">abonnement à renouvellement automatique</strong> : le montant choisi sera prélevé sur ma carte à chaque période de facturation, jusqu&apos;à ce que j&apos;annule. Je peux annuler en tout temps en écrivant à{' '}
-              <a href="mailto:info@neoperformance.ca" className="text-neo hover:text-neo-600">info@neoperformance.ca</a> — l&apos;annulation prend effet à la fin de la période déjà payée.
+              Je comprends qu&apos;il s&apos;agit d&apos;un <strong className="font-bold">abonnement à renouvellement automatique</strong> : le montant choisi sera prélevé sur ma carte à chaque période de facturation, jusqu&apos;à ce que j&apos;annule. Je peux annuler en tout temps dans l&apos;app NEO ou en écrivant à{' '}
+              <a href="mailto:info@neoperformance.ca" className="text-neo hover:text-neo-600">info@neoperformance.ca</a>. L&apos;annulation prend effet à la fin de la période déjà payée.
             </span>
           </label>
         </div>
@@ -297,38 +394,44 @@ const AbonnementLeo: React.FC = () => {
 
           <div className="relative bg-white border border-gray-100 rounded-2xl shadow-2xl overflow-hidden">
             <div className={locked ? 'pointer-events-none blur-[3px] opacity-50 transition-all' : 'transition-all'}>
-              {/*
-                Les deux iframes restent montées en permanence et on bascule leur
-                visibilité en CSS. form_embed.js de GHL réenveloppe chaque iframe
-                dans ses propres divs au chargement ; si on démonte/remonte
-                l'iframe sélectionnée via le rendu conditionnel de React, React
-                perd la référence au nœud (déplacé par le script) et plante avec
-                "Failed to execute 'removeChild' on 'Node'" au changement de plan.
-              */}
-              {(Object.keys(PLANS) as Plan[]).map((key) => (
-                // Visibilité portée par ce div, pas par l'iframe : le script GHL pose
-                // un style inline `display` directement sur l'iframe, qui l'emporterait
-                // sur la classe Tailwind `hidden` (spécificité du style inline).
-                <div key={PLANS[key].formId} className={key === plan ? 'block' : 'hidden'}>
-                  <iframe
-                    src={`https://api.leadconnectorhq.com/widget/form/${PLANS[key].formId}`}
-                    id={`inline-${PLANS[key].formId}`}
-                    data-layout="{'id':'INLINE'}"
-                    data-trigger-type="alwaysShow"
-                    data-trigger-value=""
-                    data-activation-type="alwaysActivated"
-                    data-activation-value=""
-                    data-deactivation-type="neverDeactivate"
-                    data-deactivation-value=""
-                    data-form-name={PLANS[key].formName}
-                    data-height={PLANS[key].height}
-                    data-layout-iframe-id={`inline-${PLANS[key].formId}`}
-                    data-form-id={PLANS[key].formId}
-                    title={PLANS[key].formName}
-                    className="w-full border-none h-[700px] block"
+              {bloque ? (
+                <div ref={refMessage} tabIndex={-1} className="p-5 sm:p-8 outline-none">
+                  <PaiementBloque message={bloque} />
+                </div>
+              ) : formulaire === 'ghl' ? (
+                <>
+                  {renvoyee && (
+                    <div ref={refMessage} tabIndex={-1} role="status" className="px-5 sm:px-8 pt-6 text-[15px] leading-relaxed text-gray-700 outline-none">
+                      Pour ce courriel, le paiement se fait avec le formulaire ci-dessous. Rien n&apos;a été débité jusqu&apos;ici.
+                    </div>
+                  )}
+                  <FormulairesGhl plan={plan} />
+                </>
+              ) : formulaire === 'helcim' && offre ? (
+                // `inert` : sous le verrou, ni le clavier ni un lecteur d'écran n'atteint le formulaire.
+                <div inert={locked}>
+                  <PaiementLeo
+                    formule={plan}
+                    totalCents={offre.totaux[plan]}
+                    consent={consent}
+                    envoi={envoi}
+                    onEnvoi={setEnvoi}
+                    onBloque={(message) => {
+                      setBloque(message);
+                      setVientDeChanger(true);
+                    }}
+                    onFormulaire={() => {
+                      setRenvoyee(true);
+                      passerAGhl();
+                      setVientDeChanger(true);
+                    }}
                   />
                 </div>
-              ))}
+              ) : (
+                <div className="min-h-[700px] pt-10">
+                  <Chargement texte="Préparation du formulaire…" />
+                </div>
+              )}
             </div>
 
             {locked && (
