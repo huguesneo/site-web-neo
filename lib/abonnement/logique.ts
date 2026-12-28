@@ -238,3 +238,6 @@ export function avisAnnulation(a: Abonnement, aujourdhui: string): string {
   const impaye = a.montant_du_cents > 0 ? ` Le montant dû de ${argent(a.montant_du_cents)} ne te sera pas facturé.` : '';
   return `Si tu annules, ton abonnement et ton accès se terminent tout de suite.${impaye}`;
 }
+
+/** Le bouton vient d'apparaître sous le doigt : c'est la fin d'un double-clic, pas une réponse. */
+export const tropTot = (depuis: number, maintenant = Date.now()): boolean => maintenant - depuis < 700;

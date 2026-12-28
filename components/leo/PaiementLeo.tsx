@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Loader2, ShieldCheck } from 'lucide-react';
 import { vendre } from '@/lib/leo/api';
 import type { Formule } from '@/lib/leo/logique';
+import { noterFenetre, oublierFenetre } from '@/lib/leo/fenetre';
 import { MESSAGE_COURRIEL_INVALIDE, courrielValide, normaliserCourriel } from '@/lib/evaluation-reprise/courriel';
 import { payerVente } from '@/lib/continuite/blocage';
 import { argent } from '@/lib/continuite/contenu';
@@ -83,7 +84,10 @@ export default function PaiementLeo({ formule, totalCents, consent, envoi, onEnv
   };
 
   const payerDansLaFenetre = async (checkoutToken: string, sessionId: string, pour: string) => {
+    // Avant d'ouvrir : un rechargement pendant la fenêtre ne doit pas mener à GHL.
+    noterFenetre();
     const issue = await payerVente({ checkoutToken, pour, onAttente: setAttente });
+    if (issue.etat !== 'erreur') oublierFenetre();
     if (issue.etat === 'approuve') return allerAuMerci(sessionId);
     setAttente(null);
     if (issue.etat === 'erreur') return onBloque(issue.message);

@@ -11,6 +11,7 @@
     - ?simule=stripe    : Léo fermé, formulaires GHL (ajouter &essai=1 pour l'essai)
     - ?simule=panne     : leo-offre en erreur
     - ?simule=lent      : leo-offre répond après 8 s
+    Recharger avec ?simule=panne pendant que la fenêtre est ouverte : jamais GHL
   puis par le courriel :
     - « +409 » / « +formulaire » / « +dejapaye » / « +serveur »
     - sinon la fausse fenêtre s'ouvre : payer, carte refusée, fermer, ou payer
@@ -52,11 +53,11 @@ async function leoOffre(): Promise<Faux> {
 
 function leoCheckout({ courriel }: { courriel: string }): Faux {
   if (courriel.includes('+409')) {
-    return non(409, 'Léo ne peut pas être activé avec ce courriel. Utilise celui de ton compte NEO ou écris-nous.', 'courriel_non_admissible');
+    return non(409, 'Léo ne peut pas être activé avec ce courriel. Si tu as déjà Léo, ouvre ton abonnement dans l’app NEO. Sinon, utilise le courriel de ton compte NEO ou écris-nous.', 'courriel_non_admissible');
   }
   if (courriel.includes('+formulaire')) return ok({ formulaire: true });
   if (courriel.includes('+dejapaye')) return ok({ deja_paye: true, session_id: 'mock_leo_complete' });
-  if (courriel.includes('+serveur')) return non(502, 'Un problème est survenu de notre côté. Réessaie dans un instant.');
+  if (courriel.includes('+serveur')) return non(502, 'Une erreur est survenue. Réessayez dans un instant ou écrivez-nous à info@neoperformance.ca.');
   return ok({ processeur: 'helcim', checkout_token: 'mock_leo', session_id: 'mock_leo_complete' });
 }
 

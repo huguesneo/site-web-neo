@@ -85,7 +85,7 @@ const OFFRE = [
   check('déjà payé : page merci, aucune fenêtre', memes(v, { type: 'merci', sessionId: 'hlc_1' }), v);
   v = await vendre({ statut: 200, corps: { formulaire: true } });
   check('formulaire : retour à GHL', memes(v, { type: 'formulaire' }), v);
-  const REFUS = 'Léo ne peut pas être activé avec ce courriel. Utilise celui de ton compte NEO ou écris-nous.';
+  const REFUS = 'Léo ne peut pas être activé avec ce courriel. Si tu as déjà Léo, ouvre ton abonnement dans l’app NEO. Sinon, utilise le courriel de ton compte NEO ou écris-nous.';
   v = await vendre({ statut: 409, corps: { erreur: 'courriel_non_admissible', message: REFUS } });
   check('409 : le message du serveur, sous le courriel', memes(v, { type: 'courriel', message: REFUS }), v);
   v = await vendre({ statut: 409, corps: {} });
@@ -101,12 +101,42 @@ const OFFRE = [
     v = await vendre(r);
     check(`${nom} : une erreur, rien n’est ouvert`, v.type === 'erreur' && !!v.message, v);
   }
-  v = await vendre({ statut: 429, corps: { erreur: 'trop_de_tentatives', message: 'Attends un peu.' } });
-  check('autre refus : le message du serveur', memes(v, { type: 'erreur', message: 'Attends un peu.' }), v);
+  // Les vrais textes du serveur, au vouvoiement (_shared/continuiteVente.ts).
+  for (const [statut, erreur, message] of [
+    [400, 'captcha_invalide', 'La vérification anti-robot a échoué. Rechargez la page et réessayez.'],
+    [429, 'trop_de_tentatives', 'Trop de tentatives. Réessayez dans quelques minutes.'],
+    [400, 'prix_invalide', 'Ce forfait n’est pas disponible. Rechargez la page.'],
+    [400, 'courriel_invalide', 'Ce courriel n’est pas valide. Vérifiez-le.'],
+    [503, 'erreur_serveur', 'Une erreur est survenue. Réessayez dans un instant ou écrivez-nous.'],
+  ] as const) {
+    v = await vendre({ statut, corps: { erreur, message } });
+    check(`${erreur} : au tutoiement`, v.type === 'erreur' && v.message !== message && !/ez\b/.test(v.message.replaceAll('chez', '')), v);
+  }
+  for (const erreur of ['nouveau_code', 'toString']) {
+    v = await vendre({ statut: 400, corps: { erreur, message: 'Texte du serveur.' } });
+    check(`${erreur}, inconnu ici : le message du serveur`, memes(v, { type: 'erreur', message: 'Texte du serveur.' }), v);
+  }
   v = await vendre({ statut: 403, corps: { erreur: 'captcha_invalide' } });
   check('code connu sans message : son texte', v.type === 'erreur' && /anti-robot/.test(v.message), v);
   v = await vendre('panne');
   check('réseau : vérifie ta connexion', v.type === 'erreur' && /connexion/.test(v.message), v);
+
+  console.log('un paiement Helcim peut-être passé');
+  const F = await import('../lib/leo/fenetre');
+  check('stockage absent : aucune note, aucun plantage', (F.noterFenetre(), F.fenetreNotee() === false));
+  const boite = new Map<string, string>();
+  (window as any).localStorage = { getItem: (k: string) => boite.get(k) ?? null, setItem: (k: string, x: string) => void boite.set(k, x), removeItem: (k: string) => void boite.delete(k) };
+  const T = 1_800_000_000_000, H = 3600_000;
+  check('rien de noté', !F.fenetreNotee(T));
+  F.noterFenetre(T);
+  check('notée, pendant 24 h', F.fenetreNotee(T) && F.fenetreNotee(T + 24 * H - 1) && !F.fenetreNotee(T + 24 * H));
+  check('seulement une heure, rien de personnel', memes([...boite.values()], [String(T)]), [...boite]);
+  F.oublierFenetre();
+  check('oubliée', !F.fenetreNotee(T));
+  boite.set('neo_leo_fenetre', 'abîmé');
+  check('abîmée : ignorée', !F.fenetreNotee(T));
+  check('panne, fermé ou renvoi vers GHL : jamais GHL', L.choisirFormulaire(null, false, true) === 'suspens' && L.choisirFormulaire(stripe, false, true) === 'suspens' && L.versGhl(true) === 'suspens');
+  check('Helcim répond : elle peut continuer, le serveur vérifie', L.choisirFormulaire(helcim, false, true) === 'helcim');
 
   console.log('la simulation');
   check('jamais en production, même avec la variable', globalThis.fetch === fauxFetch && !(window as any).appendHelcimPayIframe);

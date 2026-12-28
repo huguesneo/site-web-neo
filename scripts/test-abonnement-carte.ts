@@ -175,5 +175,8 @@ globalThis.fetch = (async (url: any, init: any) => {
   const tous = [...['rien', 'paye', 'refuse', 'depassee', 'inconnu', undefined].map((d) => apres(d).texte), ...textes.map((t) => t.message), L.LIEN_INVALIDE, susp, avis({}), avant({}), eng.texte, ver.texte, ...an.map((x: any) => x.message), leoNon.texte, propose, sansPrix, pris, ...perdue.map((x) => x.message)];
   check('ni Helcim, ni Stripe, ni tiret cadratin, ni vouvoiement', tous.every((t) => !/helcim|stripe|—|\bvous\b|\bvotre\b/i.test(t)), tous);
 
+  console.log('double-clic sur « Non merci »');
+  check('le deuxième clic ne confirme pas, un vrai choix oui', L.tropTot(1000, 1250) && !L.tropTot(1000, 1700) && !L.tropTot(0));
+
   finir();
 })();

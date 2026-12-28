@@ -25,6 +25,7 @@ import {
   type Abonnement,
   type Avis,
   type Montant,
+  tropTot,
 } from '@/lib/abonnement/logique';
 import { argent, dateLongue } from '@/lib/continuite/contenu';
 import { payer } from '@/lib/helcim/paiement';
@@ -110,6 +111,8 @@ const AbonnementCarte: React.FC = () => {
   // Issue incertaine : plus de nouvelle carte ici, même quand l'avis est remplacé par un autre.
   const [carteBloquee, setCarteBloquee] = useState(false);
   const refEtape = useRef<HTMLHeadingElement>(null);
+  // « Oui, annuler » apparaît sous le doigt qui vient de toucher « Non merci » : un double-clic ne doit pas annuler.
+  const confirmationDepuis = useRef(0);
 
   /** Relit l'abonnement. `null` : la vue dit déjà pourquoi il n'y a rien à montrer. */
   const charger = useCallback(async (): Promise<Abonnement | null> => {
@@ -252,7 +255,13 @@ const AbonnementCarte: React.FC = () => {
     }
   };
 
+  const demanderConfirmation = () => {
+    confirmationDepuis.current = Date.now();
+    setEtape({ type: 'confirmation' });
+  };
+
   const annuler = async () => {
+    if (tropTot(confirmationDepuis.current)) return;
     setAvis(null);
     setOccupe('annulation');
     try {
@@ -406,7 +415,7 @@ const AbonnementCarte: React.FC = () => {
                 {occupe === 'offre' && <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />}
                 {occupe === 'offre' ? 'Un instant…' : <>Garder Léo avec 50&nbsp;% de rabais</>}
               </button>
-              <button type="button" onClick={() => setEtape({ type: 'confirmation' })} disabled={!!occupe} className={BOUTON_CONTOUR}>
+              <button type="button" onClick={demanderConfirmation} disabled={!!occupe} className={BOUTON_CONTOUR}>
                 Non merci, je veux annuler
               </button>
             </div>

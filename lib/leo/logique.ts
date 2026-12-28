@@ -1,6 +1,7 @@
 import type { Reponse } from '@/lib/continuite/api';
 import { MESSAGES } from '@/lib/continuite/erreurs';
-import type { CheckoutReponse, CodeErreur } from '@/lib/continuite/types';
+import type { CheckoutReponse } from '@/lib/continuite/types';
+import { MESSAGE_COURRIEL_INVALIDE } from '@/lib/evaluation-reprise/courriel';
 import { suiteCheckout } from '@/lib/helcim/paiement';
 
 /*
@@ -10,7 +11,8 @@ import { suiteCheckout } from '@/lib/helcim/paiement';
 */
 
 export type Formule = 'mensuel' | 'annuel';
-export type Formulaire = 'helcim' | 'ghl';
+/** `suspens` : un paiement Helcim est peut-être passé, et GHL ne le verrait pas (fenetre.ts). */
+export type Formulaire = 'helcim' | 'ghl' | 'suspens';
 /** `totaux` : en cents, taxes comprises. */
 export type OffreLeo = { processeur: 'helcim' | 'stripe'; totaux: Record<Formule, number> };
 
@@ -34,9 +36,12 @@ export const estEssai = (recherche: string): boolean => new URLSearchParams(rech
  * `leo-offre` en panne : GHL, même pour un essai. Sans elle, on ne connaît pas
  * le total, et personne ne paie sans l'avoir vu.
  */
-export function choisirFormulaire(offre: OffreLeo | null, essai: boolean): Formulaire {
-  return offre && (offre.processeur === 'helcim' || essai) ? 'helcim' : 'ghl';
+export function choisirFormulaire(offre: OffreLeo | null, essai: boolean, fenetreNotee = false): Formulaire {
+  return offre && (offre.processeur === 'helcim' || essai) ? 'helcim' : versGhl(fenetreNotee);
 }
+
+/** Les formulaires GHL, sauf si un paiement Helcim est peut-être passé. */
+export const versGhl = (fenetreNotee: boolean): Formulaire => (fenetreNotee ? 'suspens' : 'ghl');
 
 export type SuiteVente =
   | { type: 'helcim'; checkoutToken: string; sessionId: string }
@@ -48,7 +53,10 @@ export type SuiteVente =
   | { type: 'courriel'; message: string }
   | { type: 'erreur'; message: string };
 
-const NON_ADMISSIBLE = 'Léo ne peut pas être activé avec ce courriel. Utilise celui de ton compte NEO ou écris-nous.';
+/** Les textes du serveur vouvoient, sauf celui du courriel refusé : le nôtre d'abord quand le code est connu. */
+const TEXTES: Record<string, string> = { ...MESSAGES, courriel_invalide: MESSAGE_COURRIEL_INVALIDE };
+
+const NON_ADMISSIBLE = 'Léo ne peut pas être activé avec ce courriel. Si tu as déjà Léo, ouvre ton abonnement dans l’app NEO. Sinon, utilise le courriel de ton compte NEO ou écris-nous.';
 
 /** Dans tous les cas sauf `merci`, rien n'a été débité : la fenêtre n'est pas encore ouverte. */
 export function lireVente({ statut, corps }: Reponse): SuiteVente {
@@ -60,5 +68,6 @@ export function lireVente({ statut, corps }: Reponse): SuiteVente {
   const message = typeof corps.message === 'string' && corps.message ? corps.message : null;
   if (statut === 409) return { type: 'courriel', message: message ?? NON_ADMISSIBLE };
   if (statut === 0) return { type: 'erreur', message: MESSAGES.reseau };
-  return { type: 'erreur', message: message ?? MESSAGES[corps.erreur as CodeErreur] ?? MESSAGES.erreur_serveur };
+  const connu = typeof corps.erreur === 'string' && Object.hasOwn(TEXTES, corps.erreur) ? TEXTES[corps.erreur] : null;
+  return { type: 'erreur', message: connu ?? message ?? MESSAGES.erreur_serveur };
 }

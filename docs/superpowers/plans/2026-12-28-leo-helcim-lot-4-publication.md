@@ -32,7 +32,7 @@ Aucune migration. Avant : comparer chaque fonction en ligne à `main`, garder un
 
 ## Étape 4 : l'essai réel (Hugues)
 
-Courriel dans `HELCIM_TESTEURS`, avec un compte NEO, sans Léo ni NEO Continuité actif. Page : `/abonnement-leo?essai=1`. Paiement réel de 34,48 $, remboursé ensuite dans Helcim.
+Courriel dans `HELCIM_TESTEURS`, avec un seul dossier NEO et un compte, sans Léo ni NEO Continuité actif : `hugues.pugliese1@gmail.com` convient (vérifié le 2026-12-28). Page : `/abonnement-leo?essai=1`. Paiement réel de 34,48 $, remboursé ensuite dans Helcim.
 
 ## Étape 5 : l'ouverture
 

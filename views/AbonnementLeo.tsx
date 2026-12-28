@@ -5,7 +5,8 @@ import PaiementLeo from '@/components/leo/PaiementLeo';
 import { Chargement, PaiementBloque } from '@/components/continuite/Etats';
 import { lireBlocage } from '@/lib/continuite/blocage';
 import { getOffre } from '@/lib/leo/api';
-import { choisirFormulaire, estEssai, type Formulaire, type Formule, type OffreLeo } from '@/lib/leo/logique';
+import { fenetreNotee, PAIEMENT_A_VERIFIER } from '@/lib/leo/fenetre';
+import { choisirFormulaire, estEssai, versGhl, type Formulaire, type Formule, type OffreLeo } from '@/lib/leo/logique';
 
 type Plan = Formule;
 
@@ -194,12 +195,12 @@ function useFormulaire() {
     getOffre().then((o) => {
       if (!actif) return;
       setOffre(o);
-      setFormulaire(choisirFormulaire(o, estEssai(window.location.search)));
+      setFormulaire(choisirFormulaire(o, estEssai(window.location.search), fenetreNotee()));
     });
     return () => { actif = false; };
   }, []);
 
-  return { formulaire, offre, passerAGhl: () => setFormulaire('ghl') };
+  return { formulaire, offre, passerAGhl: () => setFormulaire(versGhl(fenetreNotee())) };
 }
 
 const AbonnementLeo: React.FC = () => {
@@ -214,7 +215,8 @@ const AbonnementLeo: React.FC = () => {
   const [envoi, setEnvoi] = useState(false);
   const [renvoyee, setRenvoyee] = useState(false);
   // Un paiement est peut-être passé : plus aucun formulaire, ni Helcim, ni GHL.
-  const [bloque, setBloque] = useState<string | null>(null);
+  const [issueInconnue, setBloque] = useState<string | null>(null);
+  const bloque = issueInconnue ?? (formulaire === 'suspens' ? PAIEMENT_A_VERIFIER : null);
   const refMessage = useRef<HTMLDivElement>(null);
   const [vientDeChanger, setVientDeChanger] = useState(false);
 
