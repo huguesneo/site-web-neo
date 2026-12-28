@@ -2,14 +2,16 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import Shop from '@/views/Shop';
 import { getShopProducts } from '@/services/products';
+import { ldJson } from '@/lib/boutique/donneesStructurees';
 import { CATEGORIES_BOUTIQUE } from '@/data/categoriesBoutique';
 import { NEO_ACCOMPANIMENT_CATEGORY } from '@/constants';
 import { pageMetadata, SITE_URL } from '@/lib/seo';
 
 // Même cache que la boutique (10 min).
 export const revalidate = 600;
-// Seules les catégories définies dans data/categoriesBoutique.ts existent.
-export const dynamicParams = false;
+// Seules les catégories définies dans data/categoriesBoutique.ts existent : les autres font
+// notFound() plus bas. Pas de `dynamicParams = false` : après un rafraîchissement demandé par
+// NEO Hub, Next répondrait 404 aux vraies catégories au lieu de les reconstruire.
 
 export function generateStaticParams() {
   return CATEGORIES_BOUTIQUE.map((c) => ({ slug: c.slug }));
@@ -64,8 +66,8 @@ export default async function Page({ params }: Props) {
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(breadcrumbLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(collectionLd) }} />
       <Shop initialProducts={produits} categorie={c} />
     </>
   );

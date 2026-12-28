@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
 import { DEFAULT_OG_IMAGE } from '@/lib/seo';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect, redirect } from 'next/navigation';
 import ProductDetail from '@/components/ProductDetail';
-import { getShopProducts, getProductBySlug } from '@/services/products';
+import { adresseRemplacee, getShopProducts, getProductBySlug } from '@/services/products';
 import { NEO_ACCOMPANIMENT_CATEGORY } from '@/constants';
 import { categoriePrincipale } from '@/data/categoriesBoutique';
 import { altProduit } from '@/lib/marques';
+import { ldJson, offresLd } from '@/lib/boutique/donneesStructurees';
 
 // Même cache que la grille boutique (10 min). `dynamicParams` reste activé par
 // défaut : un produit ajouté dans WooCommerce après le build obtient sa page au
@@ -36,19 +37,19 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (!product) return { title: 'Produit non trouvé | NEO Performance' };
 
   // Le layout applique le gabarit « %s | NEO Performance » → on n'ajoute que le contexte boutique.
-  const title = `${product.name} | Boutique`;
-  const description = product.description
+  const title = `${product.seo?.titre ?? product.name} | Boutique`;
+  const description = product.seo?.description ? product.seo.description : product.description
     ? truncate(product.description)
     : `${altProduit(product.name)} : supplément de qualité clinique sélectionné par nos naturopathes. Livraison 24-48h partout au Québec.`;
   const url = `${BASE}/boutique/${product.slug}`;
-  // Produits « Accompagnement NEO » : page accessible par lien direct mais retirée
+  // Produits « Accompagnement NEO » ou cachés de la liste : page accessible par lien direct mais retirée
   // de l'index Google (cohérent avec leur masquage dans la grille boutique).
-  const isClientOnly = product.category === NEO_ACCOMPANIMENT_CATEGORY;
+  const horsIndex = product.horsListe || product.category === NEO_ACCOMPANIMENT_CATEGORY;
 
   return {
     title,
     description,
-    robots: isClientOnly ? { index: false, follow: true } : undefined,
+    robots: horsIndex ? { index: false, follow: true } : undefined,
     alternates: { canonical: url },
     openGraph: {
       title,
@@ -65,31 +66,18 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const product = await getProductBySlug(slug);
-  if (!product) notFound();
+  if (!product) {
+    const ailleurs = await adresseRemplacee(slug);
+    if (ailleurs) (ailleurs.pourDeBon ? permanentRedirect : redirect)(ailleurs.vers);
+    notFound();
+  }
 
   const url = `${BASE}/boutique/${product.slug}`;
   const categorie = categoriePrincipale(product.wcCategories);
-  const variationPrices = (product.variations ?? []).map((v) => parseFloat(v.price)).filter((n) => n > 0);
 
   // Données structurées Product : permettent à Google d'afficher prix, image et
   // disponibilité directement dans les résultats de recherche (rich results).
-  const offers = variationPrices.length
-    ? {
-        '@type': 'AggregateOffer',
-        priceCurrency: 'CAD',
-        lowPrice: Math.min(...variationPrices).toFixed(2),
-        highPrice: Math.max(...variationPrices).toFixed(2),
-        offerCount: variationPrices.length,
-        availability: 'https://schema.org/InStock',
-        url,
-      }
-    : {
-        '@type': 'Offer',
-        priceCurrency: 'CAD',
-        price: parseFloat(product.price).toFixed(2),
-        availability: 'https://schema.org/InStock',
-        url,
-      };
+  const offers = offresLd(product, url);
 
   const productLd = {
     '@context': 'https://schema.org',
@@ -119,8 +107,8 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(productLd) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(productLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(breadcrumbLd) }} />
       <ProductDetail
         product={product}
         categorie={categorie ? { href: `/boutique/categorie/${categorie.slug}`, label: categorie.label } : undefined}
