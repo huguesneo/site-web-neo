@@ -36,4 +36,6 @@ Courriel dans `HELCIM_TESTEURS`, avec un seul dossier NEO et un compte, sans Lé
 
 ## Étape 5 : l'ouverture
 
+**Avant d'ouvrir :** relire dans GHL le courriel déclenché par le tag `abonnement-paiement-refuse`. Il part aussi pour Léo : il ne doit pas parler seulement de NEO Continuité. L'API de GHL ne montre pas ce texte.
+
 Hugues ajoute `leo` à `VENTES_HELCIM`. **Retour arrière :** le retirer ; les abonnements Helcim déjà vendus continuent d'être débités.
