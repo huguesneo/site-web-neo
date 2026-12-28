@@ -4,7 +4,7 @@ import ContinuiteMerci from '@/views/ContinuiteMerci';
 
 // Page de retour du paiement (session_id cs_… ou hlc_…) : jamais indexée.
 export const metadata: Metadata = {
-  title: 'Confirmation · NEO Continuité',
+  title: 'Confirmation',
   robots: {
     index: false,
     follow: false,

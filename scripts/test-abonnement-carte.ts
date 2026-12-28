@@ -57,9 +57,9 @@ globalThis.fetch = (async (url: any, init: any) => {
   reponse = { statut: 200, corps: { ok: true, ...BASE } }; appels = [];
   const lu: any = await api.lireAbonnement('SECRET');
   check('lire', lu.type === 'ok' && lu.abonnement.forfait === BASE.forfait, lu);
-  await api.ouvrirNouvelleCarte('SECRET'); await api.annulerAbonnement('SECRET');
+  await api.ouvrirNouvelleCarte('SECRET'); await api.annulerAbonnement('SECRET'); await api.accepterOffre('SECRET');
   check('le jeton est dans le corps, jamais dans l’adresse', appels.every((a) => a.url === 'https://api.test/functions/v1/abonnement-carte' && a.init.method === 'POST'), appels.map((a) => a.url));
-  check('actions', memes(appels.map((a) => JSON.parse(a.init.body)), ['lire', 'ouvrir', 'annuler'].map((action) => ({ jeton: 'SECRET', action }))), appels);
+  check('actions', memes(appels.map((a) => JSON.parse(a.init.body)), ['lire', 'ouvrir', 'annuler', 'accepter_offre'].map((action) => ({ jeton: 'SECRET', action }))), appels);
 
   console.log('erreurs de lecture');
   const E = (statut: number, message = 'Texte du serveur') => ({ statut, corps: { erreur: 'erreur_serveur', message } });
@@ -126,14 +126,57 @@ globalThis.fetch = (async (url: any, init: any) => {
   const an: any = [502, 429, 0].map((s) => L.lireAnnulation(s ? E(s) : { statut: 0, corps: {} }));
   check('502, 429, réseau : ne dit ni annulé ni pas annulé, on peut réessayer', an.every((x: any) => x.type === 'erreur' && /pas pu confirmer/.test(x.message) && /réessa/i.test(x.message)), an);
 
+  console.log('Léo');
+  const LEO: typeof BASE = {
+    ...BASE, forfait: 'Léo', produit: 'leo', annulation: { possible: true, fin: '2027-01-28' },
+    prochain_paiement: { date: '2027-01-28', montant_cents: 3448 }, offre_50: { disponible: true, date: '2027-01-28', montant_cents: 1724 },
+  };
+  const { produit: _p, prochain_paiement: _pp, offre_50: _o, ...ANCIEN } = LEO;
+  check('reconnu par `produit`, sinon par le forfait (ancien serveur)', L.estLeo(LEO) && L.estLeo(ANCIEN) && !L.estLeo(BASE) && !L.estLeo({ ...BASE, produit: 'continuite' }) && L.estLeo({ ...LEO, forfait: 'Léo · Mensuel' }));
+  const situations = ['essai', 'actif', 'en_retard', 'suspendu', 'statut_du_futur'].flatMap((statut) =>
+    [true, false].flatMap((en_verification) =>
+      [{ possible: true, fin: '2027-01-28' }, { possible: true, fin: null }, { possible: false, fin: '2027-01-28' }, { possible: false, fin: null }].map((annulation) => ({ statut, en_verification, annulation }))));
+  check('JAMAIS vers l’app, dans aucun statut (l’app renvoie ici : une boucle)', situations.every((s) => L.choixAnnulation({ ...LEO, ...s }).type !== 'app' && L.choixAnnulation({ ...ANCIEN, ...s }).type !== 'app'));
+  check('dès que le serveur le permet, elle annule ici', situations.filter((s) => s.annulation.possible).every((s) => L.choixAnnulation({ ...LEO, ...s }).type === 'possible'));
+  check('déjà programmée : la date', L.choixAnnulation({ ...LEO, annulation: { possible: false, fin: '2027-01-28' } }).type === 'programmee');
+  const leoNon: any = L.choixAnnulation({ ...LEO, annulation: { possible: false, fin: null } });
+  check('impossible : aucun mot d’un engagement, Léo n’en a pas', leoNon.type === 'impossible' && !/engagement/.test(leoNon.texte) && /info@neoperformance\.ca/.test(leoNon.texte), leoNon);
+  const aVide = { ...BASE, prochain_paiement: LEO.prochain_paiement, offre_50: LEO.offre_50, produit: 'continuite' };
+  check('NEO Continuité : ni prochain paiement, ni offre, même si le serveur les donne', L.prochainPaiement(aVide) === null && L.offre50(aVide) === null);
+
+  check('prochain paiement : la date et le montant', memes(L.prochainPaiement(LEO), { date: '2027-01-28', montant_cents: 3448 }));
+  check('prochain paiement absent, nul ou abîmé : rien', [undefined, null, {}, { date: null, montant_cents: 3448 }, { date: '2027-01-28', montant_cents: '3448' }].every((x) => L.prochainPaiement({ ...LEO, prochain_paiement: x as any }) === null));
+  check('annulation programmée : ce que dit le serveur, sans rien cacher', L.prochainPaiement({ ...LEO, annulation: { possible: false, fin: '2027-01-28' }, prochain_paiement: null }) === null && !!L.prochainPaiement({ ...LEO, annulation: { possible: false, fin: '2027-01-28' } }));
+
+  check('offre : la date et le montant', memes(L.offre50(LEO), { date: '2027-01-28', montant_cents: 1724 }));
+  check('offre absente, prise, ou sans date ni montant : rien', [undefined, null, {}, { disponible: false, date: '2027-01-28', montant_cents: 1724 }, { disponible: true, date: null, montant_cents: 1724 }, { disponible: true, date: '2027-01-28', montant_cents: null }, { disponible: true, date: '2027-01-28', montant_cents: 0 }].every((x) => L.offre50({ ...LEO, offre_50: x as any }) === null));
+  check('offre : seulement si elle peut annuler', L.offre50({ ...LEO, annulation: { possible: false, fin: null } }) === null);
+  const propose = L.texteOffre(LEO, L.offre50(LEO)!).replace(/\s/g, ' ');
+  check('texte : la date, le montant, le prix habituel', /28 janvier 2027/.test(propose) && /17,24 \$/.test(propose) && /au lieu de 34,48 \$/.test(propose) && /taxes comprises/.test(propose), propose);
+  const sansPrix = L.texteOffre({ ...LEO, prochain_paiement: null }, L.offre50(LEO)!);
+  check('sans le prix habituel : aucun « au lieu de »', !/au lieu de/.test(sansPrix) && /17,24/.test(sansPrix), sansPrix);
+  const pris = L.texteOffreAcceptee({ date: '2027-01-28', montant_cents: 1724 }).replace(/\s/g, ' ');
+  check('acceptée : une phrase, la date et le montant', /28 janvier 2027/.test(pris) && /17,24 \$/.test(pris) && (pris.match(/[.!?](\s|$)/g) ?? []).length === 1, pris);
+
+  check('accepter 200', L.lireOffreAcceptee({ statut: 200, corps: { ok: true } }).type === 'ok');
+  check('accepter 409 : texte du serveur', memes(L.lireOffreAcceptee(E(409, 'Déjà utilisée.')), { type: 'refus', message: 'Déjà utilisée.' }));
+  check('accepter 404 : lien invalide', L.lireOffreAcceptee(E(404)).type === 'invalide');
+  const perdue: any[] = [502, 429, 0].map((s) => L.lireOffreAcceptee(s ? E(s) : { statut: 0, corps: {} }));
+  check('réponse perdue : ne dit ni accepté ni refusé, on peut réessayer', perdue.every((x) => x.type === 'erreur' && /pas pu confirmer/.test(x.message) && /réessa/i.test(x.message)), perdue);
+  const leoAvis = L.avisAnnulation(LEO, '2026-12-28');
+  check('annuler Léo : date de fin, accès jusque-là', /28 janvier 2027/.test(leoAvis) && /accès jusque-là/.test(leoAvis), leoAvis);
+
   console.log('affichage');
   check('carte complète', L.texteCarte(BASE.carte) === 'Visa se terminant par 4242, expire 01/28', L.texteCarte(BASE.carte));
   check('carte sans marque', L.texteCarte({ marque: null, quatre: '4242', expiration: null }) === 'Carte se terminant par 4242');
   check('carte sans chiffres', L.texteCarte({ marque: null, quatre: null, expiration: null }) === 'Carte enregistrée');
   check('aucune carte', L.texteCarte(null) === 'Aucune carte enregistrée');
   check('statuts', memes(['essai', 'actif', 'en_retard', 'suspendu', 'nouveau'].map(L.texteStatut), ['Premier paiement à venir', 'Actif', 'Paiement en retard', 'Suspendu', null]));
-  const tous = [...['rien', 'paye', 'refuse', 'depassee', 'inconnu', undefined].map((d) => apres(d).texte), ...textes.map((t) => t.message), L.LIEN_INVALIDE, susp, avis({}), avant({}), eng.texte, ver.texte, ...an.map((x: any) => x.message)];
+  const tous = [...['rien', 'paye', 'refuse', 'depassee', 'inconnu', undefined].map((d) => apres(d).texte), ...textes.map((t) => t.message), L.LIEN_INVALIDE, susp, avis({}), avant({}), eng.texte, ver.texte, ...an.map((x: any) => x.message), leoNon.texte, propose, sansPrix, pris, ...perdue.map((x) => x.message)];
   check('ni Helcim, ni Stripe, ni tiret cadratin, ni vouvoiement', tous.every((t) => !/helcim|stripe|—|\bvous\b|\bvotre\b/i.test(t)), tous);
+
+  console.log('double-clic sur « Non merci »');
+  check('le deuxième clic ne confirme pas, un vrai choix oui', L.tropTot(1000, 1250) && !L.tropTot(1000, 1700) && !L.tropTot(0));
 
   finir();
 })();

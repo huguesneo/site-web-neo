@@ -25,7 +25,7 @@ export { ErreurContinuite };
 const MOCK = process.env.NEXT_PUBLIC_CONTINUITE_MOCK === '1';
 const MOCK_CARTE = MOCK || process.env.NEXT_PUBLIC_CONTINUITE_MOCK_CARTE === '1';
 export const modeSimule = MOCK || MOCK_CARTE;
-const BASE_URL = (
+export const BASE_URL = (
   process.env.NEXT_PUBLIC_CONTINUITE_API_URL ||
   `${process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''}/functions/v1/`
 ).replace(/\/?$/, '/');

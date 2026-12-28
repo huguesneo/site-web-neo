@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { AlertCircle, CheckCircle2, CreditCard, Info, Link2Off, Loader2, ShieldCheck } from 'lucide-react';
 import { LOGO_URL } from '@/constants';
-import { annulerAbonnement, lireAbonnement, ouvrirNouvelleCarte } from '@/lib/abonnement/api';
+import { accepterOffre, annulerAbonnement, lireAbonnement, ouvrirNouvelleCarte } from '@/lib/abonnement/api';
 import {
   LIEN_INVALIDE,
   URL_APP_WEB,
@@ -14,12 +14,18 @@ import {
   choixAnnulation,
   lienApp,
   memeAnnonce,
+  offre50,
   peutChangerCarte,
   prendreJeton,
+  prochainPaiement,
   texteCarte,
+  texteOffre,
+  texteOffreAcceptee,
   texteStatut,
   type Abonnement,
   type Avis,
+  type Montant,
+  tropTot,
 } from '@/lib/abonnement/logique';
 import { argent, dateLongue } from '@/lib/continuite/contenu';
 import { payer } from '@/lib/helcim/paiement';
@@ -28,7 +34,8 @@ import { Chargement, MessageErreur } from '@/components/continuite/Etats';
 
 /*
   « Ton abonnement » : la carte, le montant dû, les paiements passés, une
-  nouvelle carte, l'annulation ou un autre forfait. Les règles et les textes sont dans
+  nouvelle carte, l'annulation ou un autre forfait. Léo s'annule ici, après une
+  offre de 50 % s'il y a droit ; NEO Continuité, dans l'app. Les règles et les textes sont dans
   lib/abonnement/logique.ts ; tout vient de l'endpoint `abonnement-carte`.
 
   Aucun <Link> ici : Next.js précharge ses liens en joignant l'état de la page,
@@ -98,11 +105,14 @@ const AbonnementCarte: React.FC = () => {
   const [abonnement, setAbonnement] = useState<Abonnement | null>(null);
   const [avis, setAvis] = useState<Avis | null>(null);
   const [attente, setAttente] = useState<string | null>(null);
-  const [occupe, setOccupe] = useState<'carte' | 'annulation' | null>(null);
-  const [confirmation, setConfirmation] = useState(false);
+  const [occupe, setOccupe] = useState<'carte' | 'annulation' | 'offre' | null>(null);
+  // Annuler : l'offre de 50 % (Léo, si elle y a droit), puis la confirmation.
+  const [etape, setEtape] = useState<{ type: 'offre'; offre: Montant } | { type: 'confirmation' } | null>(null);
   // Issue incertaine : plus de nouvelle carte ici, même quand l'avis est remplacé par un autre.
   const [carteBloquee, setCarteBloquee] = useState(false);
-  const refConfirmation = useRef<HTMLHeadingElement>(null);
+  const refEtape = useRef<HTMLHeadingElement>(null);
+  // « Oui, annuler » apparaît sous le doigt qui vient de toucher « Non merci » : un double-clic ne doit pas annuler.
+  const confirmationDepuis = useRef(0);
 
   /** Relit l'abonnement. `null` : la vue dit déjà pourquoi il n'y a rien à montrer. */
   const charger = useCallback(async (): Promise<Abonnement | null> => {
@@ -157,8 +167,10 @@ const AbonnementCarte: React.FC = () => {
   }, [vue]);
 
   useEffect(() => {
-    if (confirmation) refConfirmation.current?.focus();
-  }, [confirmation]);
+    if (etape) refEtape.current?.focus();
+    // L'offre est plus haute que l'écran restant : ses deux boutons doivent se voir.
+    if (etape?.type === 'offre') refEtape.current?.parentElement?.scrollIntoView({ block: 'center' });
+  }, [etape]);
 
   const reessayer = () => {
     setVue({ type: 'chargement' });
@@ -168,7 +180,7 @@ const AbonnementCarte: React.FC = () => {
   const changerCarte = async () => {
     const vu = abonnement!;
     setAvis(null);
-    setConfirmation(false);
+    setEtape(null);
     setOccupe('carte');
     try {
       // La page est peut-être ouverte depuis longtemps : ce qu'elle annonce doit être vrai au clic.
@@ -212,17 +224,51 @@ const AbonnementCarte: React.FC = () => {
     setOccupe('annulation');
     const frais = await charger();
     setOccupe(null);
-    if (frais?.annulation.possible) setConfirmation(true);
+    if (!frais?.annulation.possible) return;
+    const offre = offre50(frais);
+    setEtape(offre ? { type: 'offre', offre } : { type: 'confirmation' });
+  };
+
+  const prendreOffre = async (annoncee: Montant) => {
+    setAvis(null);
+    setOccupe('offre');
+    try {
+      // Comme pour la carte : la date et le montant annoncés doivent être vrais au clic.
+      // Offre disparue : peut-être acceptée, réponse perdue. Le serveur le dira.
+      const avant = await charger();
+      if (!avant) return;
+      const offre = offre50(avant);
+      if (offre && (offre.date !== annoncee.date || offre.montant_cents !== annoncee.montant_cents)) {
+        setEtape({ type: 'offre', offre });
+        return setAvis({ ton: 'attention', texte: 'Ton prochain paiement a changé depuis l’ouverture de cette page. Vérifie la date et le montant du rabais, puis choisis de nouveau.', peutReessayer: true });
+      }
+      const r = await accepterOffre(jeton.current!);
+      if (r.type === 'invalide') return setVue({ type: 'invalide' });
+      // L'offre reste à l'écran : la redemander est sans risque.
+      if (r.type === 'erreur') return setAvis({ ton: 'erreur', texte: r.message, peutReessayer: true });
+      setEtape(null);
+      const frais = await charger();
+      if (r.type === 'refus') return setAvis({ ton: 'erreur', texte: r.message, peutReessayer: true });
+      setAvis({ ton: 'succes', texte: texteOffreAcceptee((frais && prochainPaiement(frais)) ?? annoncee), peutReessayer: true });
+    } finally {
+      setOccupe(null);
+    }
+  };
+
+  const demanderConfirmation = () => {
+    confirmationDepuis.current = Date.now();
+    setEtape({ type: 'confirmation' });
   };
 
   const annuler = async () => {
+    if (tropTot(confirmationDepuis.current)) return;
     setAvis(null);
     setOccupe('annulation');
     try {
       const r = await annulerAbonnement(jeton.current!);
       if (r.type === 'invalide') return setVue({ type: 'invalide' });
       if (r.type === 'erreur') return setAvis({ ton: 'erreur', texte: r.message, peutReessayer: true });
-      setConfirmation(false);
+      setEtape(null);
       if (r.type === 'refus') {
         await charger();
         return setAvis({ ton: 'erreur', texte: r.message, peutReessayer: true });
@@ -256,6 +302,7 @@ const AbonnementCarte: React.FC = () => {
     const a = abonnement;
     const statut = texteStatut(a.statut);
     const annulation = choixAnnulation(a);
+    const prochain = prochainPaiement(a);
     contenu = (
       <>
         <h1 className="m-0 text-[clamp(26px,4.4vw,36px)] leading-[1.15] font-extrabold tracking-[-0.02em]">Ton abonnement</h1>
@@ -285,6 +332,14 @@ const AbonnementCarte: React.FC = () => {
                     : 'Rien à payer'}
               </dd>
             </div>
+            {prochain && (
+              <div className="flex flex-wrap justify-between gap-x-4 gap-y-1">
+                <dt className="text-[#4A5455]">Prochain paiement</dt>
+                <dd className="m-0 font-semibold">
+                  {dateLongue(prochain.date)}&nbsp;: {argent(prochain.montant_cents)}, taxes comprises
+                </dd>
+              </div>
+            )}
           </dl>
         </Bloc>
 
@@ -350,13 +405,27 @@ const AbonnementCarte: React.FC = () => {
             </>
           ) : annulation.type !== 'possible' ? (
             <p className="m-0 text-[15px] leading-relaxed text-[#4A5455] break-words">{annulation.texte}</p>
-          ) : confirmation ? (
+          ) : etape?.type === 'offre' ? (
+            <div role="group" aria-labelledby="titre-offre" className="flex flex-col gap-4">
+              <h3 id="titre-offre" ref={refEtape} tabIndex={-1} className="m-0 text-base font-extrabold outline-none">
+                On peut t’offrir 50&nbsp;% sur ton prochain paiement
+              </h3>
+              <p className="m-0 text-[15px] leading-relaxed text-[#4A5455]">{texteOffre(a, etape.offre)}</p>
+              <button type="button" onClick={() => prendreOffre(etape.offre)} disabled={!!occupe} className={BOUTON_PLEIN}>
+                {occupe === 'offre' && <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />}
+                {occupe === 'offre' ? 'Un instant…' : <>Garder Léo avec 50&nbsp;% de rabais</>}
+              </button>
+              <button type="button" onClick={demanderConfirmation} disabled={!!occupe} className={BOUTON_CONTOUR}>
+                Non merci, je veux annuler
+              </button>
+            </div>
+          ) : etape ? (
             <div role="group" aria-labelledby="titre-annulation" className="flex flex-col gap-4">
-              <h3 id="titre-annulation" ref={refConfirmation} tabIndex={-1} className="m-0 text-base font-extrabold outline-none">
+              <h3 id="titre-annulation" ref={refEtape} tabIndex={-1} className="m-0 text-base font-extrabold outline-none">
                 Veux-tu vraiment annuler ton abonnement ?
               </h3>
               <p className="m-0 text-[15px] leading-relaxed text-[#4A5455]">{avisAnnulation(a, aujourdhuiMontreal())}</p>
-              <button type="button" onClick={() => setConfirmation(false)} disabled={!!occupe} className={BOUTON_PLEIN}>
+              <button type="button" onClick={() => setEtape(null)} disabled={!!occupe} className={BOUTON_PLEIN}>
                 Garder mon abonnement
               </button>
               <button type="button" onClick={annuler} disabled={!!occupe} className={BOUTON_CONTOUR}>

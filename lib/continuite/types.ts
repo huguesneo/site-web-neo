@@ -73,7 +73,7 @@ export type Session = {
   statut: string;
   // Avec « a_verifier » seulement : recu | aucun | rembourse | inconnu.
   paiement?: string | null;
-  // « a_la_carte » pour une rencontre sans abonnement ; absent sinon.
+  // « a_la_carte » pour une rencontre sans abonnement, « leo » pour Léo ; absent sinon.
   type?: string | null;
   palier: Palier | null;
   duree: Duree | null;
