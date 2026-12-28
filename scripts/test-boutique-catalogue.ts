@@ -68,7 +68,7 @@ const essai = async (faire: () => Promise<unknown>) => { try { return await fair
 
 (async () => {
   const P = await import('../services/products');
-  const { offresLd } = await import('../lib/boutique/donneesStructurees');
+  const { ldJson, offresLd } = await import('../lib/boutique/donneesStructurees');
   const route = await import('../app/api/boutique/rafraichir/route');
   const source = (s?: string) => { if (s) process.env.BOUTIQUE_CATALOGUE = s; else delete process.env.BOUTIQUE_CATALOGUE; appels = []; };
 
@@ -84,6 +84,8 @@ const essai = async (faire: () => Promise<unknown>) => { try { return await fair
   woo = [ISO_WOO];
   formats = { 8: [...ISO_FORMATS, { id: 83, price: '1.00', attributes: [{ name: 'Saveurs', option: 'Retirée' }], stock_status: 'outofstock', status: 'private' }] };
   check('un format retiré ne s’affiche pas', memes((await P.getShopProducts())[0].variations?.map((v) => v.label), ['Chocolat', 'Vanille']));
+  woo = [wooSimple(7, { name: 'D3 &amp; K2' })];
+  check('« &amp; » de WordPress : lu « & »', (await P.getShopProducts())[0].name === 'D3 & K2');
   woo = 'panne';
   check('WooCommerce en panne : liste vide, comme aujourd’hui', memes(await essai(P.getShopProducts), []));
 
@@ -100,6 +102,9 @@ const essai = async (faire: () => Promise<unknown>) => { try { return await fair
   const demande = appels[0];
   check('une seule lecture, avec la clé dans l’en-tête, jamais dans l’adresse', appels.length === 1 && demande.init.headers['x-boutique-cle'] === 'cle-site' && !demande.url.includes('cle-site'));
   check('gardée 60 secondes, avec l’étiquette du rafraîchissement', memes(demande.init.next, { revalidate: 60, tags: ['boutique'] }));
+  hub = { produits: [hubSimple(7), hubSimple(5, { cache_grille: true })] };
+  check('caché de la liste : absent de la grille, page ouverte et non indexée', memes((await P.getShopProducts()).map((p) => p.slug), ['produit-7']) && (await P.getProductBySlug('produit-5'))?.horsListe === true);
+  check('produit normal : rien de plus', !('horsListe' in (await P.getProductBySlug('produit-7'))!));
   hub = { produits: [hubSimple(7, { photos: [], variantes: [{ numero: null, nom: null, prix_cents: 4995, en_stock: false, photo_id: null }] })] };
   const [sansPhoto] = await P.getShopProducts();
   check('en rupture, sans photo', sansPhoto.inStock === false && memes(sansPhoto.images, ['']));
@@ -121,8 +126,8 @@ const essai = async (faire: () => Promise<unknown>) => { try { return await fair
 
   console.log('anciennes adresses');
   hub = { produits: [hubSimple(7)], adresses: [{ de: 'vieux', vers: 'produit-7' }, { de: 'retire', vers: null }] };
-  check('renommée : la nouvelle page', (await P.adresseRemplacee('vieux')) === '/boutique/produit-7');
-  check('retirée : la liste', (await P.adresseRemplacee('retire')) === '/boutique');
+  check('renommée : la nouvelle page', memes(await P.adresseRemplacee('vieux'), { vers: '/boutique/produit-7', pourDeBon: true }));
+  check('retirée : la liste, pour le moment (elle peut revenir)', memes(await P.adresseRemplacee('retire'), { vers: '/boutique', pourDeBon: false }));
   check('inconnue : rien', (await P.adresseRemplacee('jamais-vue')) === null);
   hub = 'panne';
   check('Hub en panne : rien, pas d’erreur', (await essai(() => P.adresseRemplacee('vieux'))) === null);
@@ -143,6 +148,16 @@ const essai = async (faire: () => Promise<unknown>) => { try { return await fair
   check('en rupture', offresLd({ ...parWoo[1], inStock: false }, 'u').availability === 'https://schema.org/OutOfStock');
   check('une saveur sur deux en stock : en stock', offresLd(parWoo[0], 'u').availability === 'https://schema.org/InStock' && offresLd(parWoo[0], 'u').lowPrice === '49.95');
   check('toutes les saveurs en rupture', offresLd({ ...parWoo[0], inStock: false }, 'u').availability === 'https://schema.org/OutOfStock');
+
+  check('texte pour Google : ne peut pas fermer la balise', ldJson({ a: '</script><b>' }) === '{"a":"\\u003c/script>\\u003cb>"}');
+
+  console.log('descriptions : rien ne peut s’exécuter');
+  const { sanitizeDescriptionHtml: net } = await import('../lib/boutique/texte');
+  const lien = (href: string) => `<a href="${href}" target="_blank" rel="noopener noreferrer">x</a>`;
+  for (const bon of ['https://a.ca/?b=1&amp;c=2', '/boutique/iso', 'mailto:info@neoperformance.ca', 'tel:+15145551234', '#haut', 'www.a.ca/x']) check(`lien gardé : ${bon}`, net(`<a class="z" href="${bon}">x</a>`) === lien(bon));
+  for (const mauvais of ['javascript:alert(1)', 'JaVa\tScript:alert(1)', 'javascript&#58;alert(1)', '&#106avascript:alert(1)', 'javascript&colon;alert(1)', 'java&Tab;script:alert(1)', ' data:text/html,x']) check(`lien retiré : ${mauvais}`, net(`<a href="${mauvais}">x</a>`) === '<a target="_blank" rel="noopener noreferrer">x</a>');
+  check('guillemet dans un lien sans guillemets', net('<a href=/x"onmouseover="alert(1)>x</a>') === lien('/x&quot;onmouseover=&quot;alert(1)'));
+  check('balise jamais fermée', net('<p>ok</p><img src=x onerror=alert(1) ') === '<p>ok</p>&lt;img src=x onerror=alert(1)');
 
   console.log('rafraîchir, demandé par le Hub');
   const demander = (cle?: string, corps: unknown = { slugs: ['iso'] }) => route.POST(new Request('https://x.test/api/boutique/rafraichir', { method: 'POST', headers: cle ? { 'x-boutique-cle': cle } : {}, body: JSON.stringify(corps) }));

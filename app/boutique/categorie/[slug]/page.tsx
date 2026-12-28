@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import Shop from '@/views/Shop';
 import { getShopProducts } from '@/services/products';
+import { ldJson } from '@/lib/boutique/donneesStructurees';
 import { CATEGORIES_BOUTIQUE } from '@/data/categoriesBoutique';
 import { NEO_ACCOMPANIMENT_CATEGORY } from '@/constants';
 import { pageMetadata, SITE_URL } from '@/lib/seo';
@@ -65,8 +66,8 @@ export default async function Page({ params }: Props) {
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(breadcrumbLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(collectionLd) }} />
       <Shop initialProducts={produits} categorie={c} />
     </>
   );

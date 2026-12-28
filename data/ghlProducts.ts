@@ -22,6 +22,7 @@ export interface GHLProduct {
   marque?: string;          // marque déduite du nom (Designs for Health, Evo Lab…) → données structurées
   wcCategories?: string[];  // slugs des catégories WooCommerce → pages /boutique/categorie/[slug]
   inStock: boolean;   // false = rupture de stock (achat bloqué). Pour un produit variable : true tant qu'au moins une variante est dispo.
+  horsListe?: true;   // caché de la liste dans NEO Hub : la page s'ouvre seulement avec le lien
   seo?: { titre?: string; description?: string }; // textes pour Google écrits dans NEO Hub (sinon : nom et description)
   // Produits variables uniquement :
   variationLabel?: string;          // nom de l'attribut, ex. "Saveurs"

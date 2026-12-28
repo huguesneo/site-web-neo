@@ -17,3 +17,6 @@ export function offresLd(produit: GHLProduct, url: string) {
     url,
   };
 }
+
+/** Texte d'une balise ld+json : un « < » dans un nom ou une description ne peut pas la fermer. */
+export const ldJson = (donnees: unknown) => JSON.stringify(donnees).replace(/</g, '\\u003c');

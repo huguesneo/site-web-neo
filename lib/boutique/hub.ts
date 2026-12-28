@@ -52,7 +52,7 @@ const dollars = (cents: number | null) => ((cents ?? 0) / 100).toFixed(2);
 export function depuisHub({ produits, categories }: Pick<HubReponse, 'produits' | 'categories'>): GHLProduct[] {
   const parNumero = new Map(categories.map((c) => [c.numero, c]));
   return produits
-    .filter((p) => !p.cache_grille && p.variantes.length > 0)
+    .filter((p) => p.variantes.length > 0)
     .sort((a, b) => b.numero - a.numero) // les plus récents d'abord, comme WooCommerce
     .map((p) => {
       const siennes = p.categories.flatMap((n) => parNumero.get(n) ?? []);
@@ -73,6 +73,7 @@ export function depuisHub({ produits, categories }: Pick<HubReponse, 'produits' 
         marque: marqueProduit(p.nom).marque,
         wcCategories: siennes.map((c) => c.slug),
         inStock: p.variantes.some((v) => v.en_stock),
+        ...(p.cache_grille && { horsListe: true as const }),
         ...(Object.keys(seo).length && { seo }),
         variationLabel: formats.length ? p.nom_option ?? undefined : undefined,
         variations: formats.length
@@ -88,11 +89,15 @@ export function depuisHub({ produits, categories }: Pick<HubReponse, 'produits' 
     });
 }
 
-/** Lève une erreur si le Hub ne répond pas ou ne rend aucun produit : jamais une boutique vide. */
+/** La liste de la boutique. Lève une erreur si le Hub ne répond pas ou ne rend aucun produit : jamais une boutique vide. */
 export async function lireHub(): Promise<GHLProduct[]> {
-  const produits = depuisHub(await demander());
+  const produits = depuisHub(await demander()).filter((p) => !p.horsListe);
   if (!produits.length) throw new Error('NEO Hub ne rend aucun produit');
   return produits;
 }
+
+/** Un produit caché de la liste : sa page reste ouverte pour qui a le lien. */
+export const lireHorsListe = async (slug: string) =>
+  depuisHub(await demander()).find((p) => p.horsListe && p.slug === slug) ?? null;
 
 export const lireAdresses = async () => (await demander()).adresses ?? [];

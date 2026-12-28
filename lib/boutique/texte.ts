@@ -13,7 +13,7 @@ const ENTITES: Record<string, string> = {
   rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', laquo: '«', raquo: '»',
   hellip: '…', ndash: '-', mdash: '-', eacute: 'é', egrave: 'è', agrave: 'à',
 };
-function decodeEntities(text: string): string {
+export function decodeEntities(text: string): string {
   return text
     .replace(/&#(\d+);/g, (_m, n) => String.fromCodePoint(Number(n)))
     .replace(/&#x([0-9a-f]+);/gi, (_m, n) => String.fromCodePoint(parseInt(n, 16)))
@@ -34,12 +34,26 @@ const ALLOWED_TAGS = new Set([
   'H3', 'H4', 'P', 'UL', 'OL', 'LI', 'STRONG', 'B', 'EM', 'I', 'A', 'BR', 'HR',
 ]);
 
+// Un navigateur décode les entités et ignore tabulations et retours dans un lien :
+// on fait pareil avant de regarder le protocole.
+function lienSur(href: string): boolean {
+  const lu = href
+    .replace(/&#x([0-9a-f]+);?/gi, (_m, n) => String.fromCharCode(parseInt(n, 16)))
+    .replace(/&#(\d+);?/g, (_m, n) => String.fromCharCode(Number(n)))
+    .replace(/&colon;/gi, ':')
+    .replace(/&(tab|newline);/gi, '')
+    .replace(/[\u0000-\u0020\u007f-\u00a0]/g, '');
+  const protocole = lu.match(/^([^/?#]*?):/)?.[1];
+  return protocole === undefined || /^(https?|mailto|tel)$/i.test(protocole);
+}
+const attribut = (v: string) => v.replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 /**
  * Assainit le HTML de description WooCommerce, côté serveur, SANS dépendance
  * lourde (jsdom plantait dans le runtime serverless de Netlify → 500). Ne garde
  * qu'un sous-ensemble de balises sûres, retire tous les attributs (sauf
- * href/title sur <a>), supprime script/style et commentaires. Le contenu vient
- * de notre propre WooCommerce (de confiance), pas d'entrées utilisateur.
+ * href/title sur <a>), supprime script/style et commentaires, et neutralise ce qui
+ * pourrait s'exécuter (lien « javascript: », guillemet égaré, balise jamais fermée).
  */
 export function sanitizeDescriptionHtml(html: string): string {
   if (!html) return '';
@@ -52,8 +66,9 @@ export function sanitizeDescriptionHtml(html: string): string {
   //    sauf href/title sur <a>), « déballe » les autres en conservant leur texte.
   const unquote = (v: string) => v.replace(/^['"]|['"]$/g, '');
   out = out.replace(
-    /<(\/?)\s*([a-zA-Z][a-zA-Z0-9]*)\b([^>]*)>/g,
-    (_m: string, slash: string, tag: string, attrs: string) => {
+    /<(\/?)\s*([a-zA-Z][a-zA-Z0-9]*)\b([^>]*)>|</g,
+    (_m: string, slash: string, tag: string | undefined, attrs: string) => {
+      if (!tag) return '&lt;';                          // « < » seul, ou balise jamais fermée
       const TAG = tag.toUpperCase();
       if (!ALLOWED_TAGS.has(TAG)) return '';            // déballe : texte conservé
       if (slash) return `</${tag.toLowerCase()}>`;
@@ -61,8 +76,8 @@ export function sanitizeDescriptionHtml(html: string): string {
         const href = attrs.match(/\bhref\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/i);
         const title = attrs.match(/\btitle\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/i);
         let a = '<a';
-        if (href) a += ` href="${unquote(href[1])}"`;
-        if (title) a += ` title="${unquote(title[1])}"`;
+        if (href && lienSur(unquote(href[1]))) a += ` href="${attribut(unquote(href[1]))}"`;
+        if (title) a += ` title="${attribut(unquote(title[1]))}"`;
         return a + ' target="_blank" rel="noopener noreferrer">';
       }
       return `<${tag.toLowerCase()}>`;                  // autres balises : attributs retirés

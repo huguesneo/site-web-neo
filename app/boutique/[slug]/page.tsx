@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
 import { DEFAULT_OG_IMAGE } from '@/lib/seo';
-import { notFound, permanentRedirect } from 'next/navigation';
+import { notFound, permanentRedirect, redirect } from 'next/navigation';
 import ProductDetail from '@/components/ProductDetail';
 import { adresseRemplacee, getShopProducts, getProductBySlug } from '@/services/products';
 import { NEO_ACCOMPANIMENT_CATEGORY } from '@/constants';
 import { categoriePrincipale } from '@/data/categoriesBoutique';
 import { altProduit } from '@/lib/marques';
-import { offresLd } from '@/lib/boutique/donneesStructurees';
+import { ldJson, offresLd } from '@/lib/boutique/donneesStructurees';
 
 // Même cache que la grille boutique (10 min). `dynamicParams` reste activé par
 // défaut : un produit ajouté dans WooCommerce après le build obtient sa page au
@@ -42,14 +42,14 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     ? truncate(product.description)
     : `${altProduit(product.name)} : supplément de qualité clinique sélectionné par nos naturopathes. Livraison 24-48h partout au Québec.`;
   const url = `${BASE}/boutique/${product.slug}`;
-  // Produits « Accompagnement NEO » : page accessible par lien direct mais retirée
+  // Produits « Accompagnement NEO » ou cachés de la liste : page accessible par lien direct mais retirée
   // de l'index Google (cohérent avec leur masquage dans la grille boutique).
-  const isClientOnly = product.category === NEO_ACCOMPANIMENT_CATEGORY;
+  const horsIndex = product.horsListe || product.category === NEO_ACCOMPANIMENT_CATEGORY;
 
   return {
     title,
     description,
-    robots: isClientOnly ? { index: false, follow: true } : undefined,
+    robots: horsIndex ? { index: false, follow: true } : undefined,
     alternates: { canonical: url },
     openGraph: {
       title,
@@ -68,7 +68,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   const product = await getProductBySlug(slug);
   if (!product) {
     const ailleurs = await adresseRemplacee(slug);
-    if (ailleurs) permanentRedirect(ailleurs);
+    if (ailleurs) (ailleurs.pourDeBon ? permanentRedirect : redirect)(ailleurs.vers);
     notFound();
   }
 
@@ -107,8 +107,8 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(productLd) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(productLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(breadcrumbLd) }} />
       <ProductDetail
         product={product}
         categorie={categorie ? { href: `/boutique/categorie/${categorie.slug}`, label: categorie.label } : undefined}

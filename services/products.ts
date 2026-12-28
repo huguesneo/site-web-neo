@@ -17,8 +17,8 @@
  */
 import 'server-only';
 import { GHLProduct, ProductVariation } from '../data/ghlProducts';
-import { lireAdresses, lireHub } from '../lib/boutique/hub';
-import { normalize, resolveCategory, sanitizeDescriptionHtml, stripHtml } from '../lib/boutique/texte';
+import { lireAdresses, lireHorsListe, lireHub } from '../lib/boutique/hub';
+import { decodeEntities, normalize, resolveCategory, sanitizeDescriptionHtml, stripHtml } from '../lib/boutique/texte';
 import { marqueProduit } from '../lib/marques';
 
 // ─── Config / env (NON public) ────────────────────────────────────────────────
@@ -142,14 +142,15 @@ function variationAttrName(p: WCProduct): string | undefined {
 function mapVariation(v: WCVariation): ProductVariation {
   return {
     id: v.id,
-    label: (v.attributes ?? []).map((a) => a.option).filter(Boolean).join(' · '),
+    label: (v.attributes ?? []).map((a) => decodeEntities(a.option)).filter(Boolean).join(' · '),
     price: parseFloat(v.price || '0').toFixed(2),
     image: v.image?.src ? rewriteMediaHost(v.image.src) : undefined,
     inStock: v.stock_status !== 'outofstock',
   };
 }
 
-function mapWCProduct(p: WCProduct, variations?: WCVariation[]): GHLProduct {
+function mapWCProduct(brut: WCProduct, variations?: WCVariation[]): GHLProduct {
+  const p = { ...brut, name: decodeEntities(brut.name) }; // WordPress range « & » en « &amp; »
   const price = p.price || p.regular_price || '0.00';
   const images = (p.images ?? []).map((i) => rewriteMediaHost(i.src)).filter(Boolean);
   const category = resolveCategory(p);
@@ -226,13 +227,13 @@ export async function getShopProducts(): Promise<GHLProduct[]> {
   }
 }
 
-/** Où mène l'ancienne adresse d'un produit renommé ou retiré. null : adresse inconnue. */
-export async function adresseRemplacee(slug: string): Promise<string | null> {
+/** Où mène l'ancienne adresse d'un produit renommé (pour de bon) ou retiré (il peut revenir). null : adresse inconnue. */
+export async function adresseRemplacee(slug: string): Promise<{ vers: string; pourDeBon: boolean } | null> {
   if (!parHub()) return null;
   try {
     const trouvee = (await lireAdresses()).find((a) => a.de === slug);
     if (!trouvee) return null;
-    return trouvee.vers ? `/boutique/${trouvee.vers}` : '/boutique';
+    return trouvee.vers ? { vers: `/boutique/${trouvee.vers}`, pourDeBon: true } : { vers: '/boutique', pourDeBon: false };
   } catch {
     return null;
   }
@@ -245,7 +246,9 @@ export async function adresseRemplacee(slug: string): Promise<string | null> {
  */
 export async function getProductBySlug(slug: string): Promise<GHLProduct | null> {
   const products = await getShopProducts();
-  return products.find((p) => p.slug === slug) ?? null;
+  const trouve = products.find((p) => p.slug === slug);
+  if (trouve || !parHub()) return trouve ?? null;
+  return lireHorsListe(slug).catch(() => null);
 }
 
 async function loadShopProducts(): Promise<GHLProduct[]> {
