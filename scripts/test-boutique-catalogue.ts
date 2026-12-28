@@ -129,6 +129,15 @@ const essai = async (faire: () => Promise<unknown>) => { try { return await fair
   source();
   check('par WooCommerce : aucune lecture du Hub', (await P.adresseRemplacee('vieux')) === null && appels.length === 0);
 
+  console.log('comparer avant la mise en ligne');
+  const { comparerCatalogues } = await import('../lib/boutique/comparer');
+  check('identiques : aucun écart', memes(comparerCatalogues(parWoo, parHub), []));
+  const change = parHub.map((p) => (p.slug === 'iso' ? { ...p, price: '51.00', images: [], variations: p.variations!.map((v) => ({ ...v, inStock: true })) } : p));
+  check('prix, photos et stock d’un format', memes(comparerCatalogues(parWoo, change).map((e) => `${e.produit} : ${e.quoi}`), ['ATP LAB ISO : prix', 'ATP LAB ISO : photos', 'ATP LAB ISO : format Chocolat']));
+  check('SIIP : des photos en plus dans le Hub, pas un écart', memes(comparerCatalogues(parWoo, parHub.map((p) => ({ ...p, images: [...p.images, 'x'] }))), []));
+  check('absent d’un côté', memes(comparerCatalogues(parWoo, parHub.slice(1)).map((e) => e.quoi), ['absent du Hub']) && memes(comparerCatalogues(parWoo.slice(1), parHub).map((e) => e.quoi), ['absent de WooCommerce']));
+  check('ordre différent', memes(comparerCatalogues(parWoo, [...parHub].reverse()).map((e) => e.quoi), ['ordre']));
+
   console.log('ce que Google lit');
   check('en stock', offresLd(parWoo[1], 'u').availability === 'https://schema.org/InStock');
   check('en rupture', offresLd({ ...parWoo[1], inStock: false }, 'u').availability === 'https://schema.org/OutOfStock');
