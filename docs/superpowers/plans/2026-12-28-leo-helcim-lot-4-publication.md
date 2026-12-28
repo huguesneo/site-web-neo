@@ -1,6 +1,8 @@
 # Léo sur Helcim : publication et retour arrière
 
-Chaque étape demande un oui de Hugues. Rien n'est appliqué ici.
+**Oui de Hugues le 2026-12-28 pour les étapes 1 à 3** (« alors go »). Il fera son essai en direct, sans `HELCIM_TESTEURS` : Léo ouvert dans `VENTES_HELCIM` juste avant.
+
+**Étape 1 (Make) appliquée le 2026-12-28 à 12:54 UTC.** Description : deux `if` collés, sans `+`. Valeurs d'avant : `~/NEO/dev/rollback-helcim-lot-4/make-4964093-avant.md`.
 
 ## Étape 1 : Make, scénario 4964093 « NEO Continuité — Paiements → QuickBooks »
 
