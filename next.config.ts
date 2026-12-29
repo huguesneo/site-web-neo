@@ -47,6 +47,11 @@ const nextConfig: NextConfig = {
         source: '/abonnement/:path*',
         headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
       },
+      {
+        // Même chose pour le suivi d'un colis.
+        source: '/suivi/:path*',
+        headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
+      },
     ];
   },
 };
