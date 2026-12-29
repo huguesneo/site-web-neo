@@ -33,7 +33,24 @@ const sun = pickupReadyMessage(at('2026-11-01T15:00:00-05:00'));
 check('dimanche → demain (lundi) à 8 h', sun.includes('demain à 8 h'), sun);
 const sat = pickupReadyMessage(at('2026-10-31T10:00:00-04:00'));
 check('samedi → lundi à 8 h', sat.includes('lundi à 8 h'), sat);
-check('commence toujours par « Ta commande a bien été reçue. »', [late, early, friPm, sun, sat].every((m) => m.startsWith('Ta commande a bien été reçue.')));
+// Fériés du Québec : la clinique est fermée
+const noel = pickupReadyMessage(at('2026-12-24T18:00:00-05:00'));
+check('jeudi 24 décembre 18 h → lundi à 8 h (Noël est un vendredi)', noel.includes('lundi à 8 h'), noel);
+const matinNoel = pickupReadyMessage(at('2026-12-25T09:00:00-05:00'));
+check('Noël à 9 h → lundi, jamais « 30 minutes »', matinNoel.includes('lundi à 8 h'), matinNoel);
+const jourAn = pickupReadyMessage(at('2026-12-31T18:00:00-05:00'));
+check('jeudi 31 décembre 18 h → lundi à 8 h', jourAn.includes('lundi à 8 h'), jourAn);
+const saint = pickupReadyMessage(at('2027-03-25T18:00:00-04:00'));
+check('veille du Vendredi saint 2027 → lundi à 8 h', saint.includes('lundi à 8 h'), saint);
+for (const [nom, jour, attendu] of [
+  ['Patriotes 2027', '2027-05-24', 'demain'], ['Saint-Jean 2027', '2027-06-24', 'demain'], ['fête du Canada 2027', '2027-07-01', 'demain'],
+  ['fête du Travail 2027', '2027-09-06', 'demain'], ['Action de grâces 2027', '2027-10-11', 'demain'],
+] as const) {
+  const m = pickupReadyMessage(at(`${jour}T10:00:00-04:00`));
+  check(`${nom} → ${attendu} à 8 h`, m.includes(`${attendu} à 8 h`), m);
+}
+
+check('commence toujours par « Ta commande a bien été reçue. »', [late, early, friPm, sun, sat, noel, jourAn].every((m) => m.startsWith('Ta commande a bien été reçue.')));
 
 if (failures > 0) {
   console.error(`\n${failures} test(s) en échec.`);
