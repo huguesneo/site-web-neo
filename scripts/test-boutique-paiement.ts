@@ -99,6 +99,8 @@ function vider() {
   check('commande mixte : carte créée tout de suite, statut « processing »', metasLigne().length === 1 && cmd().status === 'processing' && memes(b.ops(), ['confirmer', 'cartes_achat']), b.ops());
   vider(); await payer(b.poser({ line_items: [achat(V360, 1, [])] }));
   check('commande d’avant la bascule : valeur lue dans la variante, ligne marquée hub', Object.values(creees)[0]?.cents === 36000 && memes(metasLigne(0, '_pw_gift_cards_created'), ['hub']) && cmd().status === 'completed', creees);
+  vider(); b.hub.cartes_achat = 'panne'; await payer(b.poser({ line_items: [achat(V360, 1, [])] }));
+  check('commande d’avant la bascule et panne : ligne marquée et chiffrée, la reprise du Hub la trouvera', memes(metasLigne(0, '_pw_gift_cards_created'), ['hub']) && memes(metasLigne(0, '_neo_carte_valeur_cents'), ['36000']) && cmd().status === 'processing', cmd().line_items);
   vider(); await payer(b.poser({ line_items: [achat(V360, 1, [{ key: '_pw_gift_cards_created', value: 'yes' }])] }));
   check('déjà créée par WordPress : pas de deuxième carte', b.caisse.length === 0 && cmd().status === 'completed');
   vider(); await payer(b.poser({ line_items: [achat(V360, 1, [{ key: '_pw_gift_cards_created', value: 'hub' }, { key: 'pw_gift_card_number', value: 'X' }])] }));

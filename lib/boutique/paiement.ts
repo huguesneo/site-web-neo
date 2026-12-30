@@ -106,6 +106,21 @@ async function creerCartesAchetees(orderId: Id, order: Commande): Promise<boolea
     console.error(`[CAISSE] Commande #${orderId} : valeur d'une carte-cadeau achetée inconnue.`);
     return false;
   }
+  // Commande d'avant la bascule : la marquer d'abord. Si la suite rate, WordPress ne crée pas
+  // la carte de son côté et la reprise du Hub, qui lit ces deux métas, trouve la ligne.
+  const aMarquer = lignes.filter((l) => lireMeta(l, META_CREEES) !== 'hub' || !lireMeta(l, META_VALEUR));
+  if (aMarquer.length) {
+    const marquee = await ecrire(orderId, {
+      line_items: aMarquer.map((l) => ({
+        id: l.id,
+        meta_data: [
+          { key: META_CREEES, value: 'hub' },
+          { key: META_VALEUR, value: String(cartes.find((c) => c.ligne === l.id)!.montant_cents) },
+        ],
+      })),
+    });
+    if (!marquee) return false;
+  }
   const { email, first_name, last_name } = facturation(order);
   const nom = `${first_name ?? ''} ${last_name ?? ''}`.trim();
   const r = await cartesAchat({ commande: Number(orderId), courriel: String(email ?? ''), ...(nom ? { nom } : {}), cartes });
@@ -124,10 +139,7 @@ async function creerCartesAchetees(orderId: Id, order: Commande): Promise<boolea
   let ecrite = await ecrire(orderId, {
     line_items: reste.map(({ ligne, absents }) => ({
       id: ligne.id,
-      meta_data: [
-        { key: META_CREEES, value: 'hub' },
-        ...absents.map((c) => ({ key: ligne.quantity > 1 ? passage(c.rang) : META_NUMERO, value: c.numero })),
-      ],
+      meta_data: absents.map((c) => ({ key: ligne.quantity > 1 ? passage(c.rang) : META_NUMERO, value: c.numero })),
     })),
   });
   const plusieurs = reste.filter(({ ligne }) => ligne.quantity > 1);
