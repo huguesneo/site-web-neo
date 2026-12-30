@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { addOrderNote } from '../../../../lib/order-notes';
+import { reprendreCommandePayee } from '../../../../lib/boutique/paiement';
 import { finalizePaidOrder, readOrder } from '../../../../lib/payments/finalize';
 import { getHelcim, HelcimError, isApproved, orderIdFromInvoice, txCents, verifyWebhookSignature } from '../../../../lib/helcim/server';
 import { isPaidOrder, transactionMismatch } from '../../../../lib/helcim/order';
@@ -40,7 +41,10 @@ export async function POST(req: NextRequest) {
     await new Promise((r) => setTimeout(r, Number(process.env.HELCIM_WEBHOOK_GRACE_MS ?? 6000)));
     const order = await readOrder(orderId);
     if (!order) return NextResponse.json({ received: true, ignored: true });
-    if (isPaidOrder(order)) return NextResponse.json({ received: true });
+    if (isPaidOrder(order)) {
+      await reprendreCommandePayee(orderId, order);
+      return NextResponse.json({ received: true });
+    }
 
     const reason = transactionMismatch(order, orderId, tx);
     if (reason) {

@@ -7,6 +7,8 @@
 import { fetchGiftCardByNumber, adjustGiftCardBalance, readGiftCardMeta, GC_META_DEBITED } from '../gift-card';
 import { paidStatusFor } from '../paid-status';
 import { addOrderNote, cancelOrderWithNote } from '../order-notes';
+import { caisseActive } from '../boutique/caisse';
+import { NOTE_CARTES_EN_ATTENTE, reglerDansLeHub, reprendreCommandePayee, tenirCommande } from '../boutique/paiement';
 import { wc } from './wc';
 
 export { wc };
@@ -15,7 +17,7 @@ export type WcOrder = Record<string, unknown>;
 type GiftCardMeta = ReturnType<typeof readGiftCardMeta>;
 type MetaOwner = { meta_data?: Array<{ key: string; value: unknown }> };
 
-function isPaid(order: WcOrder): boolean {
+export function isPaid(order: WcOrder): boolean {
   return !!(order?.date_paid || order?.status === 'processing' || order?.status === 'completed');
 }
 
@@ -52,6 +54,10 @@ export async function prepareGiftCard(
       return { ok: false, status: 400, error: 'Cette commande est entièrement couverte par la carte-cadeau.' };
     }
   }
+  if (caisseActive()) {
+    const tenue = await tenirCommande(orderId, order);
+    return tenue.ok === false ? tenue : { ok: true, amountCents, gc };
+  }
   if (gc && !gc.debited) {
     const card = await fetchGiftCardByNumber(gc.number);
     if (card === undefined) {
@@ -68,18 +74,19 @@ export async function prepareGiftCard(
   return { ok: true, amountCents, gc };
 }
 
-async function markOrderPaid(
+export async function markOrderPaid(
   orderId: string | number,
   transactionId: string,
   status: 'completed' | 'processing',
   providerLabel: string,
+  metas: Array<{ key: string; value: string }> = [],
 ): Promise<boolean> {
   // Le paiement est DÉJÀ encaissé : on ne renvoie jamais d'erreur au client ici.
   for (let attempt = 1; attempt <= 2; attempt++) {
     const res = await fetch(wc(`/orders/${encodeURIComponent(String(orderId))}`), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status, set_paid: true, transaction_id: transactionId }),
+      body: JSON.stringify({ status, set_paid: true, transaction_id: transactionId, ...(metas.length ? { meta_data: metas } : {}) }),
     }).catch(() => null);
     if (res?.ok) return true;
     console.error(`[${providerLabel.toUpperCase()}] Statut payé NON enregistré sur #${orderId} (essai ${attempt}) — HTTP ${res?.status ?? 'réseau'} — paiement ${transactionId}`);
@@ -95,6 +102,7 @@ async function markOrderPaid(
  * Finalise une commande dont le paiement est approuvé : débite la carte-cadeau
  * (une seule fois), marque la commande payée, ajoute la note. Idempotent : si la
  * commande est déjà payée (ex. route de confirmation puis webhook), n'écrit rien.
+ * En mode Hub, elle reprend alors seulement ce qui était resté en plan.
  */
 export async function finalizePaidOrder(args: {
   orderId: string | number;
@@ -111,7 +119,21 @@ export async function finalizePaidOrder(args: {
     (await fetch(wc(`/orders/${encodeURIComponent(String(orderId))}`))
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null)) ?? args.order;
-  if (isPaid(fresh)) return { alreadyPaid: true };
+  if (isPaid(fresh)) {
+    await reprendreCommandePayee(orderId, fresh);
+    return { alreadyPaid: true };
+  }
+  const noteApprouvee = `Paiement ${providerLabel} approuvé : ${(amountCents / 100).toFixed(2)} $ — paiement ${transactionId || 'id inconnu'}${detail ?? ''}.`;
+
+  if (caisseActive()) {
+    const { metas, cartesPretes } = await reglerDansLeHub(orderId, fresh);
+    // Un autre appel a pu tout finir entre-temps : ne pas ramener sa commande « completed » en arrière.
+    if (!cartesPretes && isPaid((await readOrder(orderId)) ?? {})) return { alreadyPaid: true };
+    await markOrderPaid(orderId, transactionId, cartesPretes ? paidStatusFor(fresh.line_items) : 'processing', providerLabel, metas);
+    await addOrderNote(orderId, noteApprouvee);
+    if (!cartesPretes) await addOrderNote(orderId, NOTE_CARTES_EN_ATTENTE);
+    return { alreadyPaid: false };
+  }
 
   // Si le débit échoue malgré le solde vérifié, on n'annule PAS le paiement déjà
   // encaissé : on trace l'échec sur la commande pour correction manuelle.
@@ -131,10 +153,7 @@ export async function finalizePaidOrder(args: {
   }
 
   await markOrderPaid(orderId, transactionId, paidStatusFor(fresh.line_items), providerLabel);
-  await addOrderNote(
-    orderId,
-    `Paiement ${providerLabel} approuvé : ${(amountCents / 100).toFixed(2)} $ — paiement ${transactionId || 'id inconnu'}${detail ?? ''}.`,
-  );
+  await addOrderNote(orderId, noteApprouvee);
   return { alreadyPaid: false };
 }
 

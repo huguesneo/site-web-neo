@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { fetchGiftCardByNumber, adjustGiftCardBalance, readGiftCardMeta, GC_META_DEBITED } from '../../../../lib/gift-card';
+import { caisseActive } from '../../../../lib/boutique/caisse';
+import { debiterPourTout, NOTE_CARTES_EN_ATTENTE, reglerDansLeHub, reprendreCommandePayee } from '../../../../lib/boutique/paiement';
+import { addOrderNote } from '../../../../lib/order-notes';
 import { paidStatusFor } from '../../../../lib/paid-status';
+import { isPaid, markOrderPaid, readOrder } from '../../../../lib/payments/finalize';
 
 /**
  * Route serveur — finalise une commande ENTIÈREMENT payée par carte-cadeau
@@ -11,6 +15,8 @@ import { paidStatusFor } from '../../../../lib/paid-status';
  * carte-cadeau écrites par /api/checkout/create-order (montant plafonné au solde
  * RÉEL de la carte, revérifié ici avant débit). Le débit est idempotent
  * (meta _neo_gift_card_debited) : un double appel ne débite pas deux fois.
+ *
+ * BOUTIQUE_CARTES=hub : le débit se fait dans NEO Hub, qui refuse si le solde manque.
  */
 export const runtime = 'nodejs';
 
@@ -48,6 +54,7 @@ export async function POST(req: NextRequest) {
   const order = await res.json();
 
   if (order?.date_paid || order?.status === 'processing' || order?.status === 'completed') {
+    await reprendreCommandePayee(orderId, order);
     return NextResponse.json({ error: 'Cette commande est déjà payée.' }, { status: 400 });
   }
   const gc = readGiftCardMeta(order);
@@ -60,6 +67,30 @@ export async function POST(req: NextRequest) {
   const total = parseFloat(order?.total);
   if (!Number.isFinite(total) || total - gc.amount > 0.005) {
     return NextResponse.json({ error: 'Cette commande n’est pas entièrement couverte par la carte-cadeau.' }, { status: 400 });
+  }
+
+  if (caisseActive()) {
+    const debit = await debiterPourTout(orderId, order);
+    if (debit.ok === false) {
+      if (debit.incertain) {
+        await addOrderNote(orderId, 'NEO Hub n’a pas répondu au débit de la carte-cadeau. Commande laissée en attente : vérifier la carte dans NEO Hub avant toute action.');
+      }
+      return NextResponse.json({ error: debit.error }, { status: debit.status });
+    }
+    const { cartesPretes } = await reglerDansLeHub(orderId, { ...order, meta_data: [{ key: GC_META_DEBITED, value: 'yes' }] });
+    // Un autre appel a pu tout finir entre-temps : ne pas ramener sa commande « completed » en arrière.
+    if (!cartesPretes && isPaid((await readOrder(orderId)) ?? {})) {
+      return NextResponse.json({ approved: true, giftCardApplied: gc.amount });
+    }
+    await markOrderPaid(
+      orderId,
+      `carte-cadeau-${gc.number.slice(-4)}`,
+      cartesPretes ? paidStatusFor(order.line_items) : 'processing',
+      'Carte-cadeau',
+      [{ key: GC_META_DEBITED, value: 'yes' }],
+    );
+    if (!cartesPretes) await addOrderNote(orderId, NOTE_CARTES_EN_ATTENTE);
+    return NextResponse.json({ approved: true, giftCardApplied: gc.amount });
   }
 
   if (!gc.debited) {

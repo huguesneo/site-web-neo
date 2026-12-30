@@ -93,8 +93,9 @@ export function installerFausseBoutique() {
   function woo(methode: string, u: URL, corps: any): Response {
     const chemin = u.pathname.replace('/wp-json/wc/v3', '');
     const params = [...u.searchParams].filter(([k]) => !k.startsWith('consumer')).map(([k, v]) => `${k}=${v}`).join('&');
-    b.appels.push({ methode, chemin: params ? `${chemin}?${params}` : chemin, ...(corps ? { corps } : {}) });
-    const bloque = b.bloquer(methode, chemin, corps);
+    const complet = params ? `${chemin}?${params}` : chemin;
+    b.appels.push({ methode, chemin: complet, ...(corps ? { corps } : {}) });
+    const bloque = b.bloquer(methode, complet, corps);
     if (bloque) return json({ code: 'panne', message: 'refusé' }, bloque);
     if (chemin === '/products') {
       const ids = u.searchParams.get('include')?.split(',').map(Number);
@@ -175,13 +176,21 @@ export function installerFausseBoutique() {
   return b;
 }
 
-/** Capture ce qui part dans les journaux du serveur : aucun numéro ni courriel ne doit y être. */
+/**
+ * Capture les journaux du serveur : aucun numéro ni courriel ne doit y être. Les lignes des
+ * tests eux-mêmes (voir `compteur`) passent toujours à l'écran.
+ */
 export function ecouterJournal() {
   const lignes: string[] = [];
   const vraie = console.error;
-  console.error = (...a: unknown[]) => { lignes.push(a.map(String).join(' ')); };
-  console.warn = (...a: unknown[]) => { lignes.push(a.map(String).join(' ')); };
-  return { lignes, dire: vraie };
+  const garder = (...a: unknown[]) => {
+    const l = a.map(String).join(' ');
+    if (/^\s*(✗|\d+ échec)/.test(l)) vraie(...a);
+    else lignes.push(l);
+  };
+  console.error = garder;
+  console.warn = garder;
+  return { lignes };
 }
 
 export const requete = (corps: unknown) =>
