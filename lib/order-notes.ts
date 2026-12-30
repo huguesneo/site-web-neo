@@ -10,6 +10,8 @@
  * ne doit jamais casser le parcours de paiement.
  */
 
+import { caisseActive, relacher } from './boutique/caisse';
+
 const WC_BASE = process.env.WC_URL;
 const WC_KEY = process.env.WC_KEY;
 const WC_SECRET = process.env.WC_SECRET;
@@ -37,7 +39,11 @@ export async function addOrderNote(orderId: string | number, note: string): Prom
   }
 }
 
-/** Annule la commande puis y laisse une note expliquant pourquoi. Non bloquant. */
+/**
+ * Annule la commande puis y laisse une note expliquant pourquoi. Non bloquant.
+ * Toute annulation du site passe par ici : NEO Hub libère alors la carte-cadeau et le code
+ * promo réservés (sans réponse de sa part, la réservation s'éteint seule en une heure).
+ */
 export async function cancelOrderWithNote(orderId: string | number, note: string): Promise<void> {
   await addOrderNote(orderId, note);
   await fetch(wc(`/orders/${encodeURIComponent(String(orderId))}`), {
@@ -45,6 +51,7 @@ export async function cancelOrderWithNote(orderId: string | number, note: string
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ status: 'cancelled' }),
   }).catch(() => { /* non bloquant */ });
+  if (caisseActive()) await relacher(Number(orderId));
 }
 
 /** Retire les balises HTML et les entités courantes, puis compacte les espaces. */

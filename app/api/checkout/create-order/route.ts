@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { isClientDiscountEligible, GIFT_CARD_PRODUCT_ID, giftCardClientDiscount, giftCardFaceValue, shippingFeeFor, SHIPPING_LABEL, NEO_ACCOMPANIMENT_WC_CATEGORY_ID } from '../../../../constants';
-import { fetchCouponByCode, priceCartLines, evaluateCoupon, emailAllowed, perUserLimitReached, releaseUnpaidCouponHolds } from '../../../../lib/coupon-rules';
+import { isClientDiscountEligible, GIFT_CARD_PRODUCT_ID, giftCardClientDiscount, shippingFeeFor, SHIPPING_LABEL, NEO_ACCOMPANIMENT_WC_CATEGORY_ID } from '../../../../constants';
+import { fetchCouponByCode, priceCartLines, evaluateCoupon, emailAllowed, perUserLimitReached, releaseUnpaidCouponHolds, type PricedLine } from '../../../../lib/coupon-rules';
 import { normalizeGiftCardNumber, fetchGiftCardByNumber, isExpired, GC_META_NUMBER, GC_META_ID, GC_META_AMOUNT } from '../../../../lib/gift-card';
+import { CARTE_INTROUVABLE, caisseActive, carteLire, carteRefusee, reserver } from '../../../../lib/boutique/caisse';
+import { lireCodePromo, lireValeursCartes, masquer, MAX_CARTES, META_CODE, META_RABAIS_CLIENT, preparerLignes } from '../../../../lib/boutique/commande';
+import type { Rabais } from '../../../../lib/boutique/rabais';
 import { cancelOrderWithNote, describeWcError } from '../../../../lib/order-notes';
 import { PICKUP_META_KEY, PICKUP_SHIPPING_TITLE } from '../../../../lib/pickup';
 import { paymentMethodFor, resolveProvider } from '../../../../lib/payments/provider';
@@ -19,6 +22,10 @@ import { computeDeuxiemeA50, isPromoDeuxiemeActive, isPromoExcludedProductId, pr
  *   3. laisse WooCommerce recalculer le total à partir des VRAIS prix + taxes.
  *
  * Aucun montant ne vient du navigateur : il ne peut donc pas être trafiqué.
+ *
+ * BOUTIQUE_CARTES=hub : les cartes-cadeaux et les codes promo sont dans NEO Hub. Le site
+ * calcule tous les rabais, les écrit sur les lignes (aucun coupon WooCommerce) et réserve
+ * la carte et le code dans le Hub avant le paiement.
  */
 
 export const runtime = 'nodejs';
@@ -142,25 +149,14 @@ async function giftCardClientDiscountTotal(
   giftLines: Array<{ variation_id?: number; quantity: number }>,
 ): Promise<number> {
   if (giftLines.length === 0) return 0;
-  try {
-    const res = await fetch(wc(`/products/${GIFT_CARD_PRODUCT_ID}/variations?per_page=100`));
-    if (!res.ok) return 0;
-    const variations: Array<{ id: number; attributes?: Array<{ option: string }> }> = await res.json();
-    // Valeur faciale lue depuis le libellé de la variante (ex. "360 $" → 360), comme côté client.
-    const faceById = new Map(
-      variations.map((v) => [v.id, giftCardFaceValue((v.attributes ?? []).map((a) => a.option).join(' '))]),
-    );
-    let total = 0;
-    for (const gl of giftLines) {
-      if (!gl.variation_id) continue;
-      const face = faceById.get(gl.variation_id);
-      if (face === undefined) continue;
-      total += giftCardClientDiscount(String(GIFT_CARD_PRODUCT_ID), face) * gl.quantity;
-    }
-    return total;
-  } catch {
-    return 0;
+  // Valeur faciale lue depuis le libellé de la variante (ex. "360 $" → 360), comme côté client.
+  const faceById = await lireValeursCartes();
+  let total = 0;
+  for (const gl of giftLines) {
+    const face = gl.variation_id ? faceById?.get(gl.variation_id) : undefined;
+    if (face !== undefined) total += giftCardClientDiscount(String(GIFT_CARD_PRODUCT_ID), face) * gl.quantity;
   }
+  return total;
 }
 
 /**
@@ -373,6 +369,11 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const hub = caisseActive();
+  const cartesAchetees = line_items.filter((i) => i.product_id === GIFT_CARD_PRODUCT_ID).reduce((n, i) => n + i.quantity, 0);
+  if (hub && cartesAchetees > MAX_CARTES) {
+    return NextResponse.json({ error: `Une commande contient au plus ${MAX_CARTES} cartes-cadeaux. Fais plusieurs commandes, ou écris-nous.` }, { status: 400 });
+  }
   const isClient = await verifyIsClient(body.accessToken);
 
   // ── Codes promo ─────────────────────────────────────────────────────────────
@@ -397,7 +398,28 @@ export async function POST(req: NextRequest) {
   let applyUserCoupon = false;
   let userFreeShipping = false;
   let userCouponDiscount = 0; // rabais estimé du code (sert à l'arbitrage avec la promo « 2e produit »)
-  if (userCoupon && userCoupon.toLowerCase() !== CLIENT_COUPON_CODE.toLowerCase()) {
+  // Mode Hub seulement : vrais prix du panier et rabais à écrire sur les lignes.
+  let prixLus: PricedLine[] | null = null;
+  let codeHub: { nom: string; rabais: Rabais['code'] } | null = null;
+  const codeSaisi = !!userCoupon && userCoupon.toLowerCase() !== CLIENT_COUPON_CODE.toLowerCase();
+  if (codeSaisi && hub) {
+    const lu = await lireCodePromo(userCoupon, billingEmail, line_items);
+    if (lu.ok === false) return NextResponse.json({ error: lu.erreur }, { status: lu.statut });
+    prixLus = lu.prix;
+    codeHub = { nom: lu.code, rabais: { rabais: lu.ev.discount, lignes: lu.ev.eligibleLineKeys, parArticle: lu.parArticle } };
+    applyUserCoupon = true;
+    userFreeShipping = lu.ev.freeShipping;
+    userCouponDiscount = lu.ev.discount;
+    // « Le meilleur des deux », exactement comme le panier : un code sans rabais (livraison
+    // gratuite) ne s'oppose pas au -13 %.
+    if (lu.ev.individualUse && lu.ev.discount > 0 && wantClientCoupon && dfhIds) {
+      const clientDiscount = lu.prix
+        .filter((l) => dfhIds!.has(l.product_id))
+        .reduce((s, l) => s + l.unitPrice * l.quantity, 0) * (parseFloat(CLIENT_COUPON_PERCENT) / 100);
+      if (clientDiscount > lu.ev.discount) applyUserCoupon = false;
+      else wantClientCoupon = false;
+    }
+  } else if (codeSaisi) {
     // Libère d'abord les tentatives impayées du client (paiement échoué / page fermée)
     // pour qu'elles ne comptent pas contre sa limite d'utilisation.
     await releaseUnpaidCouponHolds(userCoupon, billingEmail);
@@ -506,9 +528,28 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  if (applyUserCoupon) coupon_lines.push({ code: userCoupon });
-  if (wantClientCoupon && dfhIds && (await ensureClientCoupon(dfhIds))) {
-    coupon_lines.push({ code: CLIENT_COUPON_CODE });
+  let lignesCommande: object[] = line_items;
+  const metas: Array<{ key: string; value: string }> = [];
+  if (hub) {
+    if (wantClientCoupon && !prixLus) {
+      prixLus = await priceCartLines(line_items);
+      if (!prixLus) {
+        return NextResponse.json({ error: 'Impossible de calculer ton rabais client pour le moment. Réessaie dans un instant.' }, { status: 502 });
+      }
+    }
+    const pretes = await preparerLignes(line_items, prixLus, {
+      code: applyUserCoupon && codeHub ? codeHub.rabais : undefined,
+      client: wantClientCoupon && dfhIds ? dfhIds : undefined,
+    });
+    if (pretes.ok === false) return NextResponse.json({ error: pretes.erreur }, { status: pretes.statut });
+    lignesCommande = pretes.lignes;
+    if (applyUserCoupon && codeHub) metas.push({ key: META_CODE, value: codeHub.nom });
+    if (pretes.rabaisClient) metas.push({ key: META_RABAIS_CLIENT, value: CLIENT_COUPON_PERCENT });
+  } else {
+    if (applyUserCoupon) coupon_lines.push({ code: userCoupon });
+    if (wantClientCoupon && dfhIds && (await ensureClientCoupon(dfhIds))) {
+      coupon_lines.push({ code: CLIENT_COUPON_CODE });
+    }
   }
 
   // Rabais → lignes de remise négatives. La promotion « 2e produit » est TAXABLE : c'est un
@@ -535,23 +576,37 @@ export async function POST(req: NextRequest) {
     if (!number) {
       return NextResponse.json({ error: 'Numéro de carte-cadeau invalide.' }, { status: 400 });
     }
-    const card = await fetchGiftCardByNumber(number);
-    if (card === undefined) {
-      return NextResponse.json(
-        { error: 'Impossible de vérifier la carte-cadeau pour le moment. Réessayez ou retirez-la.' },
-        { status: 502 },
-      );
+    if (hub) {
+      const lue = await carteLire(number);
+      if (lue.type === 'panne') {
+        return NextResponse.json(
+          { error: 'Impossible de vérifier la carte-cadeau pour le moment. Réessayez ou retirez-la.' },
+          { status: 502 },
+        );
+      }
+      const refus = lue.type === 'refus' ? CARTE_INTROUVABLE : carteRefusee(lue.carte)?.erreur;
+      if (lue.type === 'refus' || refus) return NextResponse.json({ error: refus }, { status: 400 });
+      // Le montant et l'identifiant viennent de la réservation, une fois le total connu.
+      giftCard = { id: '', number: lue.carte.numero, balance: 0 };
+    } else {
+      const card = await fetchGiftCardByNumber(number);
+      if (card === undefined) {
+        return NextResponse.json(
+          { error: 'Impossible de vérifier la carte-cadeau pour le moment. Réessayez ou retirez-la.' },
+          { status: 502 },
+        );
+      }
+      if (card === null || !card.active) {
+        return NextResponse.json({ error: 'Cette carte-cadeau est introuvable ou désactivée.' }, { status: 400 });
+      }
+      if (isExpired(card)) {
+        return NextResponse.json({ error: 'Cette carte-cadeau est expirée.' }, { status: 400 });
+      }
+      if (card.balance <= 0) {
+        return NextResponse.json({ error: 'Le solde de cette carte-cadeau est épuisé.' }, { status: 400 });
+      }
+      giftCard = { id: card.id, number: card.number, balance: card.balance };
     }
-    if (card === null || !card.active) {
-      return NextResponse.json({ error: 'Cette carte-cadeau est introuvable ou désactivée.' }, { status: 400 });
-    }
-    if (isExpired(card)) {
-      return NextResponse.json({ error: 'Cette carte-cadeau est expirée.' }, { status: 400 });
-    }
-    if (card.balance <= 0) {
-      return NextResponse.json({ error: 'Le solde de cette carte-cadeau est épuisé.' }, { status: 400 });
-    }
-    giftCard = { id: card.id, number: card.number, balance: card.balance };
   }
 
   // Rattache la commande au compte client WordPress s'il en existe un pour ce
@@ -574,6 +629,7 @@ export async function POST(req: NextRequest) {
   // préparation et les courriels) + meta lue par le snippet WordPress des courriels.
   const pickup = body.pickup === true;
   const provider = resolveProvider(process.env.PAYMENT_PROVIDER);
+  if (pickup) metas.unshift({ key: PICKUP_META_KEY, value: 'yes' });
 
   const orderData: Record<string, unknown> = {
     status: 'pending',
@@ -582,19 +638,16 @@ export async function POST(req: NextRequest) {
     ...(wpCustomerId ? { customer_id: wpCustomerId } : {}),
     billing: body.billing ?? {},
     shipping: body.shipping ?? {},
-    line_items,
+    line_items: lignesCommande,
     customer_note: body.customer_note ?? '',
     ...(coupon_lines.length ? { coupon_lines } : {}),
     ...(fee_lines.length ? { fee_lines } : {}),
-    ...(pickup
-      ? {
-          shipping_lines: [{ method_id: 'local_pickup', method_title: PICKUP_SHIPPING_TITLE, total: '0.00' }],
-          meta_data: [{ key: PICKUP_META_KEY, value: 'yes' }],
-        }
-      : {}),
+    ...(pickup ? { shipping_lines: [{ method_id: 'local_pickup', method_title: PICKUP_SHIPPING_TITLE, total: '0.00' }] } : {}),
+    ...(metas.length ? { meta_data: metas } : {}),
   };
 
-  const appliedCoupon = applyUserCoupon ? userCoupon : null;
+  // En mode Hub, WooCommerce ne connaît pas le code : une erreur de sa part n'en vient jamais.
+  const appliedCoupon = applyUserCoupon && !hub ? userCoupon : null;
   const productIds = line_items.map((i) => i.product_id);
   let createdOrderId: number | null = null;
 
@@ -681,7 +734,33 @@ export async function POST(req: NextRequest) {
     // + une note visible dans l'admin. Fail-closed : si la meta ne peut pas être
     // écrite, la route de paiement chargerait le total complet — on annule plutôt.
     let giftCardApplied = 0;
+    const codeApplique = applyUserCoupon && codeHub ? codeHub.nom : undefined;
+    if (hub && (codeApplique || giftCard)) {
+      // Le Hub réserve la carte et le code pour cette commande, sur le total final. Sans
+      // réservation, on ne laisse pas payer : la carte ou le code sert peut-être ailleurs.
+      const totalCents = Math.round((parseFloat(order.total) || 0) * 100);
+      const reservation = await reserver({
+        commande: order.id,
+        courriel: billingEmail,
+        total_cents: totalCents,
+        ...(codeApplique ? { code: codeApplique } : {}),
+        ...(giftCard && totalCents > 0 ? { carte: giftCard.number } : {}),
+      });
+      if (reservation.type !== 'ok') {
+        const refusee = reservation.type === 'refus';
+        await cancelOrderWithNote(
+          order.id,
+          `${refusee ? `Réservation refusée par NEO Hub (${reservation.motif})` : 'NEO Hub n’a pas répondu à la réservation'} : ${[giftCard && `carte-cadeau ${masquer(giftCard.number)}`, codeApplique && `code promo ${codeApplique}`].filter(Boolean).join(', ')}. Commande annulée automatiquement ; le client a été invité à réessayer.`,
+        );
+        return NextResponse.json(
+          { error: reservation.type === 'refus' ? reservation.erreur : 'Impossible de réserver ta carte-cadeau ou ton code promo pour le moment. Réessaie dans un instant.' },
+          { status: refusee ? 409 : 502 },
+        );
+      }
+      giftCard = reservation.carte && { id: reservation.carte.id, number: reservation.carte.numero, balance: reservation.carte.montant_cents / 100 };
+    }
     if (giftCard) {
+      const numeroNote = hub ? masquer(giftCard.number) : giftCard.number;
       const currentTotal = parseFloat(order.total) || 0;
       giftCardApplied = Math.round(Math.min(giftCard.balance, currentTotal) * 100) / 100;
       if (giftCardApplied > 0) {
@@ -700,7 +779,7 @@ export async function POST(req: NextRequest) {
           console.error(`[CREATE-ORDER] Meta carte-cadeau non écrites sur #${order.id} — HTTP ${upd?.status ?? 'réseau'}`);
           await cancelOrderWithNote(
             order.id,
-            `Carte-cadeau ${giftCard.number} : impossible d’enregistrer le montant appliqué (HTTP ${upd?.status ?? 'réseau'}). Commande annulée automatiquement ; le client a été invité à réessayer.`,
+            `Carte-cadeau ${numeroNote} : impossible d’enregistrer le montant appliqué (HTTP ${upd?.status ?? 'réseau'}). Commande annulée automatiquement ; le client a été invité à réessayer.`,
           );
           return NextResponse.json(
             { error: 'Impossible d’appliquer la carte-cadeau. Réessayez ou retirez-la.' },
@@ -713,7 +792,7 @@ export async function POST(req: NextRequest) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            note: `Carte-cadeau ${giftCard.number} appliquée : ${giftCardApplied.toFixed(2)} $ sur le total de ${order.total} $. Le reste (${(parseFloat(order.total) - giftCardApplied).toFixed(2)} $) est encaissé par ${provider === 'stripe' ? 'Stripe' : 'Moneris'} ; la carte est débitée automatiquement au paiement.`,
+            note: `Carte-cadeau ${numeroNote} appliquée : ${giftCardApplied.toFixed(2)} $ sur le total de ${order.total} $. Le reste (${(parseFloat(order.total) - giftCardApplied).toFixed(2)} $) est encaissé par ${hub ? paymentMethodFor(provider).payment_method_title : provider === 'stripe' ? 'Stripe' : 'Moneris'} ; la carte est débitée automatiquement au paiement.`,
             customer_note: false,
           }),
         }).catch(() => { /* non bloquant */ });

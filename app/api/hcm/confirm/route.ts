@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { addOrderNote } from '../../../../lib/order-notes';
+import { reprendreCommandePayee } from '../../../../lib/boutique/paiement';
 import { finalizePaidOrder, readOrder } from '../../../../lib/payments/finalize';
 import { getHelcim, HelcimError, invoiceFor, txCents, validateHash, type HelcimTransaction } from '../../../../lib/helcim/server';
 import { HELCIM_META, isPaidOrder, readMeta, transactionMismatch } from '../../../../lib/helcim/order';
@@ -26,7 +27,10 @@ export async function POST(req: NextRequest) {
   try {
     const order = await readOrder(orderId);
     if (!order) return NextResponse.json({ approved: false, error: 'Commande introuvable.' }, { status: 404 });
-    if (isPaidOrder(order)) return NextResponse.json({ approved: true });
+    if (isPaidOrder(order)) {
+      await reprendreCommandePayee(orderId, order);
+      return NextResponse.json({ approved: true });
+    }
 
     const secret = readMeta(order, HELCIM_META.secret);
     const hashOk = !!secret && validateHash(data, rawDataResponse.hash, secret);

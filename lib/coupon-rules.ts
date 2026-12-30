@@ -212,9 +212,8 @@ export function evaluateCoupon(coupon: WCCoupon, lines: PricedLine[]): CouponEva
   } else if (coupon.discount_type === 'fixed_cart') {
     discount = Math.min(amount, eligibleSubtotal);
   } else {
-    // fixed_product : montant fixe par unité admissible.
-    const qty = eligible.reduce((s, l) => s + l.quantity, 0);
-    discount = Math.min(amount * qty, eligibleSubtotal);
+    // fixed_product : montant fixe par unité admissible, jamais plus que le prix de l'unité (comme WooCommerce).
+    discount = eligible.reduce((s, l) => s + Math.min(amount, l.unitPrice) * l.quantity, 0);
   }
 
   return {

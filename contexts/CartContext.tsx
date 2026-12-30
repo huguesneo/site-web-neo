@@ -135,15 +135,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const couponEligibleSubtotal = coupon
     ? items.reduce((sum, i) => (isCouponEligible(i) ? sum + itemUnitPrice(i) * i.quantity : sum), 0)
     : 0;
-  const couponEligibleQty = coupon
-    ? items.reduce((q, i) => (isCouponEligible(i) ? q + i.quantity : q), 0)
-    : 0;
   const rawCouponDiscount = !coupon
     ? 0
     : coupon.discountType === 'percent'
       ? couponEligibleSubtotal * (coupon.amount / 100)
       : coupon.discountType === 'fixed_product'
-        ? Math.min(coupon.amount * couponEligibleQty, couponEligibleSubtotal)
+        ? items.reduce((sum, i) => (isCouponEligible(i) ? sum + Math.min(coupon.amount, itemUnitPrice(i)) * i.quantity : sum), 0)
         : Math.min(coupon.amount, couponEligibleSubtotal);
 
   // « Le meilleur des deux » : un code « usage individuel » (règle WooCommerce) ne se
