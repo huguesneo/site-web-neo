@@ -4,7 +4,7 @@ import { isClientDiscountEligible, GIFT_CARD_PRODUCT_ID, giftCardClientDiscount,
 import { fetchCouponByCode, priceCartLines, evaluateCoupon, emailAllowed, perUserLimitReached, releaseUnpaidCouponHolds, type PricedLine } from '../../../../lib/coupon-rules';
 import { normalizeGiftCardNumber, fetchGiftCardByNumber, isExpired, GC_META_NUMBER, GC_META_ID, GC_META_AMOUNT } from '../../../../lib/gift-card';
 import { CARTE_INTROUVABLE, caisseActive, carteLire, carteRefusee, reserver } from '../../../../lib/boutique/caisse';
-import { lireCodePromo, lireValeursCartes, masquer, META_CODE, META_RABAIS_CLIENT, preparerLignes } from '../../../../lib/boutique/commande';
+import { lireCodePromo, lireValeursCartes, masquer, MAX_CARTES, META_CODE, META_RABAIS_CLIENT, preparerLignes } from '../../../../lib/boutique/commande';
 import type { Rabais } from '../../../../lib/boutique/rabais';
 import { cancelOrderWithNote, describeWcError } from '../../../../lib/order-notes';
 import { PICKUP_META_KEY, PICKUP_SHIPPING_TITLE } from '../../../../lib/pickup';
@@ -370,6 +370,10 @@ export async function POST(req: NextRequest) {
   }
 
   const hub = caisseActive();
+  const cartesAchetees = line_items.filter((i) => i.product_id === GIFT_CARD_PRODUCT_ID).reduce((n, i) => n + i.quantity, 0);
+  if (hub && cartesAchetees > MAX_CARTES) {
+    return NextResponse.json({ error: `Une commande contient au plus ${MAX_CARTES} cartes-cadeaux. Fais plusieurs commandes, ou écris-nous.` }, { status: 400 });
+  }
   const isClient = await verifyIsClient(body.accessToken);
 
   // ── Codes promo ─────────────────────────────────────────────────────────────

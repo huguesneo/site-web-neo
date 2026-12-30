@@ -8,6 +8,7 @@ import Section from '../components/Section';
 import { isDigitalProduct } from '../constants';
 import { CLINIC_ADDRESS, CLINIC_HOURS_LABEL, PICKUP_SHIPPING_TITLE, pickupReadyMessage } from '../lib/pickup';
 import { altProduit } from '../lib/marques';
+import { finirCommandeGratuite, memeEssai, type EnAttente } from '../lib/boutique/gratuite';
 import StripeCardForm, { type StripeCardFormHandle } from '../components/checkout/StripeCardForm';
 import { payWithHelcim } from '../components/checkout/HelcimCheckout';
 
@@ -186,6 +187,8 @@ const Checkout: React.FC = () => {
     customer: { firstName: string; lastName: string; email: string; phone: string };
   } | null>(null);
   const finalizedRef = useRef(false);
+  // Commande payée par carte-cadeau restée sans réponse : on la redemande au prochain clic.
+  const enAttenteRef = useRef<EnAttente | null>(null);
 
   // Estimation affichée avant soumission. Le montant RÉEL facturé est celui que
   // WooCommerce recalcule côté serveur (prix réels + taxes + rabais).
@@ -428,23 +431,36 @@ const Checkout: React.FC = () => {
 
       // 1) Créer la commande CÔTÉ SERVEUR. Le serveur vérifie la session,
       //    applique les rabais et laisse WooCommerce calculer le vrai total.
+      const demande = {
+        items: items.map((i) => ({
+          product_id: parseInt(i.product.id),
+          ...(i.variation ? { variation_id: i.variation.id } : {}),
+          quantity: i.quantity,
+        })),
+        billing,
+        shipping,
+        customer_note: form.notes,
+        couponCode: coupon?.code ?? null,
+        giftCardNumber: giftCard?.number ?? null,
+        pickup: isPickup,
+      };
+      const cle = JSON.stringify(demande);
+      const finirGratuite = async (id: number, applique: number) => {
+        const fin = await finirCommandeGratuite(id);
+        enAttenteRef.current = fin.etat === 'incertaine' ? { orderId: id, giftApplied: applique, cle } : null;
+        if (fin.etat !== 'payee') throw new Error(fin.erreur);
+        clearCart();
+        setOrderInfo({ orderId: id, total: 0, giftApplied: applique, pickup: isPickup });
+        setStatus('success');
+      };
+      // Le dernier essai est resté sans réponse : la carte-cadeau l'a peut-être déjà payé.
+      const attente = memeEssai(enAttenteRef.current, cle);
+      if (attente) return await finirGratuite(attente.orderId, attente.giftApplied);
+
       const res = await fetch('/api/checkout/create-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          items: items.map((i) => ({
-            product_id: parseInt(i.product.id),
-            ...(i.variation ? { variation_id: i.variation.id } : {}),
-            quantity: i.quantity,
-          })),
-          billing,
-          shipping,
-          customer_note: form.notes,
-          couponCode: coupon?.code ?? null,
-          giftCardNumber: giftCard?.number ?? null,
-          pickup: isPickup,
-          accessToken,
-        }),
+        body: JSON.stringify({ ...demande, accessToken }),
       });
 
       const order = await res.json();
@@ -459,19 +475,7 @@ const Checkout: React.FC = () => {
       // 2a) Commande ENTIÈREMENT couverte par la carte-cadeau → aucun paiement
       //     Moneris : le serveur débite la carte et marque la commande payée.
       if (giftCard && authoritativeTotal <= 0.005) {
-        const freeRes = await fetch('/api/checkout/complete-free-order', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ orderId }),
-        });
-        const free = await freeRes.json().catch(() => ({}));
-        if (!freeRes.ok || !free.approved) {
-          throw new Error(free.error || 'La commande n’a pas pu être finalisée. Réessaie.');
-        }
-        clearCart();
-        setOrderInfo({ orderId, total: 0, giftApplied: serverGiftApplied, pickup: isPickup });
-        setStatus('success');
-        return;
+        return await finirGratuite(orderId, serverGiftApplied);
       }
 
       // Le client estimait 0 $ à payer (formulaire de carte masqué) mais le total

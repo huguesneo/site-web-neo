@@ -19,6 +19,9 @@ export const META_CREEES = '_pw_gift_cards_created';
 export const META_VALEUR = '_neo_carte_valeur_cents';
 export const META_NUMERO = 'pw_gift_card_number';
 
+/** Le Hub crée au plus 50 cartes par commande. */
+export const MAX_CARTES = 50;
+
 type Refus = { ok: false; statut: 400 | 502; erreur: string };
 
 /** Le code promo saisi, toutes règles vérifiées, avec les vrais prix du panier. */
@@ -66,5 +69,5 @@ export async function preparerLignes(panier: CartLineIn[], prix: PricedLine[] | 
   return { ok: true, lignes, rabaisClient: (calcul?.clientCents ?? 0) > 0 };
 }
 
-/** Un numéro de carte tel qu'on peut l'écrire dans une note. */
-export const masquer = (numero: string) => `••••${numero.slice(-4)}`;
+/** Un numéro de carte tel qu'on peut l'écrire dans une note. Un numéro court, choisi à la main, ne montre rien. */
+export const masquer = (numero: string) => `••••${numero.length > 8 ? numero.slice(-4) : ''}`;

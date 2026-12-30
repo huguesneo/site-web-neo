@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
 
   if (order?.date_paid || order?.status === 'processing' || order?.status === 'completed') {
     await reprendreCommandePayee(orderId, order);
-    return NextResponse.json({ error: 'Cette commande est déjà payée.' }, { status: 400 });
+    return NextResponse.json({ error: 'Cette commande est déjà payée.', paid: true }, { status: 400 });
   }
   const gc = readGiftCardMeta(order);
   if (!gc) {

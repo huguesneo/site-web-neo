@@ -90,6 +90,12 @@ const enNovembre = async <T>(f: () => Promise<T>) => {
   x = await enNovembre(() => creer({ couponCode: 'rabais10' }, () => { b.hub.code_lire = regles({ amount: '30' }); }));
   check('le code gagne', !x.envoi.fee_lines && b.meta(x.o.id, '_neo_code_promo') === 'rabais10');
 
+  console.log('achat de cartes-cadeaux');
+  x = await creer({ items: [{ product_id: CARTE, variation_id: V100, quantity: 30 }, { product_id: CARTE, variation_id: V360, quantity: 21 }] });
+  check('plus de 50 cartes : refusé avant de payer, aucune commande', x.s === 400 && x.j.error.includes('50') && !x.envoi, x.j);
+  x = await creer({ items: [{ product_id: CARTE, variation_id: V100, quantity: 50 }] });
+  check('50 cartes : permis', x.s === 200, x.j);
+
   console.log('payer avec une carte-cadeau');
   x = await creer({ giftCardNumber: 'abcd1234efgh5678' }, () => { b.hub.carte_lire = carteLue(4000); b.hub.reserver = reserve(4000); });
   check('réponse au navigateur comme avant', memes(x.j, { orderId: x.o.id, total: 93.23, discountTotal: 0, giftCardApplied: 40, isClient: false }), x.j);
