@@ -7,18 +7,13 @@
 import { fetchGiftCardByNumber, adjustGiftCardBalance, readGiftCardMeta, GC_META_DEBITED } from '../gift-card';
 import { paidStatusFor } from '../paid-status';
 import { addOrderNote, cancelOrderWithNote } from '../order-notes';
+import { wc } from './wc';
+
+export { wc };
 
 export type WcOrder = Record<string, unknown>;
 type GiftCardMeta = ReturnType<typeof readGiftCardMeta>;
 type MetaOwner = { meta_data?: Array<{ key: string; value: unknown }> };
-
-// Lues à chaque appel (et non au chargement du module) pour rester testables.
-export function wc(path: string): string {
-  const u = new URL(`${process.env.WC_URL}/wp-json/wc/v3${path}`);
-  u.searchParams.set('consumer_key', process.env.WC_KEY as string);
-  u.searchParams.set('consumer_secret', process.env.WC_SECRET as string);
-  return u.toString();
-}
 
 function isPaid(order: WcOrder): boolean {
   return !!(order?.date_paid || order?.status === 'processing' || order?.status === 'completed');

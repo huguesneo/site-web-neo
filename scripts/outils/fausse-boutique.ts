@@ -92,7 +92,8 @@ export function installerFausseBoutique() {
 
   function woo(methode: string, u: URL, corps: any): Response {
     const chemin = u.pathname.replace('/wp-json/wc/v3', '');
-    b.appels.push({ methode, chemin: chemin + (u.search ? `?${[...u.searchParams].filter(([k]) => !k.startsWith('consumer')).map(([k, v]) => `${k}=${v}`).join('&')}` : ''), ...(corps ? { corps } : {}) });
+    const params = [...u.searchParams].filter(([k]) => !k.startsWith('consumer')).map(([k, v]) => `${k}=${v}`).join('&');
+    b.appels.push({ methode, chemin: params ? `${chemin}?${params}` : chemin, ...(corps ? { corps } : {}) });
     const bloque = b.bloquer(methode, chemin, corps);
     if (bloque) return json({ code: 'panne', message: 'refusé' }, bloque);
     if (chemin === '/products') {
