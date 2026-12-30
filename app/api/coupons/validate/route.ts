@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { fetchCouponByCode, priceCartLines, evaluateCoupon, type CartLineIn } from '../../../../lib/coupon-rules';
+import { fetchCouponByCode, priceCartLines, evaluateCoupon, type CartLineIn, type WCCoupon } from '../../../../lib/coupon-rules';
+import { caisseActive, codeLire } from '../../../../lib/boutique/caisse';
 
 /**
  * Validation de coupon CÔTÉ SERVEUR — le navigateur envoie le code + le contenu du
@@ -13,6 +14,13 @@ import { fetchCouponByCode, priceCartLines, evaluateCoupon, type CartLineIn } fr
  * appliquées au moment de la commande dans /api/checkout/create-order.
  */
 export const runtime = 'nodejs';
+
+/** Le code, lu dans NEO Hub ou dans WooCommerce. null = introuvable ; undefined = panne. */
+async function lireCode(code: string): Promise<WCCoupon | null | undefined> {
+  if (!caisseActive()) return fetchCouponByCode(code);
+  const lu = await codeLire(code);
+  return lu.type === 'ok' ? lu.code : lu.type === 'refus' ? null : undefined;
+}
 
 export async function POST(req: NextRequest) {
   if (!process.env.WC_URL || !process.env.WC_KEY || !process.env.WC_SECRET) {
@@ -44,7 +52,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Votre panier est vide.' }, { status: 400 });
   }
 
-  const coupon = await fetchCouponByCode(code);
+  const coupon = await lireCode(code);
   if (coupon === undefined) return NextResponse.json({ error: 'Erreur réseau. Réessayez.' }, { status: 502 });
   if (coupon === null) return NextResponse.json({ error: 'Code promo invalide ou expiré.' }, { status: 404 });
 

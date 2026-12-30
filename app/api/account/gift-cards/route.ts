@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { isExpired, type PwGiftCard } from '../../../../lib/gift-card';
 import { GIFT_CARD_PRODUCT_ID } from '../../../../constants';
+import { caisseActive, cartesClient } from '../../../../lib/boutique/caisse';
 
 /**
  * Route serveur — liste les cartes-cadeaux d'un client connecté, avec leur
@@ -15,6 +16,8 @@ import { GIFT_CARD_PRODUCT_ID } from '../../../../constants';
  *     WooCommerce via order_item_id).
  * L'API PW ne filtre pas par courriel : on liste puis on filtre ICI, côté
  * serveur — le navigateur ne voit jamais les cartes d'autrui.
+ *
+ * BOUTIQUE_CARTES=hub : NEO Hub rend directement les cartes de ce courriel.
  */
 export const runtime = 'nodejs';
 
@@ -99,6 +102,25 @@ export async function POST(req: NextRequest) {
   const email = await emailFromToken(accessToken);
   if (!email) {
     return NextResponse.json({ error: 'Session invalide ou expirée.' }, { status: 401 });
+  }
+
+  if (caisseActive()) {
+    const lues = await cartesClient(email);
+    if (lues.type !== 'ok') {
+      return NextResponse.json({ error: 'Impossible de lire les cartes-cadeaux pour le moment.' }, { status: 502 });
+    }
+    return NextResponse.json({
+      cards: lues.cartes.map((c) => ({
+        number: c.numero,
+        balance: c.solde_cents / 100,
+        active: c.active,
+        expired: c.expiree,
+        expirationDate: c.expire_le,
+        origin: c.origine,
+        recipientEmail: c.courriel,
+        createDate: c.cree_le,
+      })),
+    });
   }
 
   try {
