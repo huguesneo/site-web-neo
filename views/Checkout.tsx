@@ -9,6 +9,7 @@ import { isDigitalProduct } from '../constants';
 import { CLINIC_ADDRESS, CLINIC_HOURS_LABEL, PICKUP_SHIPPING_TITLE, pickupReadyMessage } from '../lib/pickup';
 import { altProduit } from '../lib/marques';
 import { finirCommandeGratuite, memeEssai, type EnAttente } from '../lib/boutique/gratuite';
+import { montantsDuDevis, type Devis } from '../lib/boutique/devis';
 import StripeCardForm, { type StripeCardFormHandle } from '../components/checkout/StripeCardForm';
 import { payWithHelcim } from '../components/checkout/HelcimCheckout';
 
@@ -169,11 +170,17 @@ const Checkout: React.FC = () => {
   // Fournisseur de paiement actif (interrupteur serveur PAYMENT_PROVIDER). null = en chargement.
   const [provider, setProvider] = useState<'moneris' | 'stripe' | 'helcim' | null>(null);
   const stripeRef = useRef<StripeCardFormHandle | null>(null);
+  // Vrai prix calculé par NEO Hub (taxes de la province, livraison, rabais). null : on garde l'estimation.
+  const [avecDevis, setAvecDevis] = useState(false);
+  const [devis, setDevis] = useState<Devis | null>(null);
+  const [devisErreur, setDevisErreur] = useState('');
+  // Le panier dont la réponse est arrivée : le bouton attend le vrai prix avant de laisser payer.
+  const [devisRecu, setDevisRecu] = useState('');
   useEffect(() => {
     let mounted = true;
     fetch('/api/checkout/provider', { cache: 'no-store' })
       .then((r) => r.json())
-      .then((d) => { if (mounted) setProvider(d?.provider === 'stripe' || d?.provider === 'helcim' ? d.provider : 'moneris'); })
+      .then((d) => { if (mounted) setAvecDevis(d?.devis === true); if (mounted) setProvider(d?.provider === 'stripe' || d?.provider === 'helcim' ? d.provider : 'moneris'); })
       .catch(() => { if (mounted) setProvider('moneris'); });
     return () => { mounted = false; };
   }, []);
@@ -192,21 +199,61 @@ const Checkout: React.FC = () => {
 
   // Estimation affichée avant soumission. Le montant RÉEL facturé est celui que
   // WooCommerce recalcule côté serveur (prix réels + taxes + rabais).
-  const couponDiscount = coupon?.discountValue ?? 0;
-  const totalDiscount = clientDiscount + giftCardDiscount + couponDiscount + promoDiscount;
+  // Une carte-cadeau achetée avec une autre carte-cadeau n'a pas le rabais client (même règle côté serveur).
+  const rabaisCarte = giftCard ? 0 : giftCardDiscount;
+  const totalDiscount = clientDiscount + rabaisCarte + (coupon?.discountValue ?? 0) + promoDiscount;
   const netGoods = subtotal - totalDiscount;
   // Seuls les produits physiques sont taxables (carte-cadeau et suivis exclus).
   const digitalSubtotal = items
     .filter((i) => isDigitalProduct(i.product))
     .reduce((s, i) => s + itemUnitPrice(i) * i.quantity, 0);
   const taxableBase = Math.max(0, netGoods - digitalSubtotal) + shippingFee;
-  const taxes = taxableBase * 0.14975;
-  const total = netGoods + shippingFee + taxes;
+  const taxesEstimees = taxableBase * 0.14975;
+  // Ce que la page affiche : le devis de NEO Hub s'il est là, sinon l'estimation.
+  const vu = devis ? montantsDuDevis(devis) : {
+    sousTotal: subtotal, rabaisCode: coupon?.discountValue ?? 0, rabaisClient: clientDiscount, rabaisCarte,
+    promo: promoDiscount, livraison: shippingFee, taxes: [{ nom: 'TPS + TVQ', montant: taxesEstimees }], total: netGoods + shippingFee + taxesEstimees,
+  };
+  const { total } = vu;
   // Carte-cadeau : appliquée en dernier, sur le total taxes+livraison incluses
   // (comme de l'argent comptant). Le montant RÉEL est recalculé côté serveur.
-  const giftApplied = giftCard ? Math.min(giftCard.balance, Math.round(total * 100) / 100) : 0;
+  const giftApplied = giftCard ? (devis ? devis.carte_cents / 100 : Math.min(giftCard.balance, Math.round(total * 100) / 100)) : 0;
   const totalToPay = Math.max(0, total - giftApplied);
   const cardFormNeeded = !giftCard || totalToPay > 0.005 || forceCardForm;
+
+  const panierEnvoye = {
+    items: items.map((i) => ({
+      product_id: parseInt(i.product.id),
+      ...(i.variation ? { variation_id: i.variation.id } : {}),
+      quantity: i.quantity,
+    })),
+    couponCode: coupon?.code ?? null,
+    giftCardNumber: giftCard?.number ?? null,
+    pickup: isPickup,
+  };
+  // Redemandé à chaque changement qui touche le prix, une fois la frappe finie.
+  const cleDevis = JSON.stringify({ ...panierEnvoye, billing: { email: form.email.trim(), state: form.province } });
+  const cleDevisRef = useRef(cleDevis);
+  cleDevisRef.current = cleDevis;
+  const attendPrix = avecDevis && devisRecu !== cleDevis;
+  useEffect(() => {
+    if (!avecDevis || !hydrated || items.length === 0 || status === 'success') return;
+    let courant = true;
+    const attente = setTimeout(async () => {
+      const { data } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+      const r = await fetch('/api/checkout/devis', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...JSON.parse(cleDevis), accessToken: data.session?.access_token ?? null }),
+      }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+      if (!courant) return;
+      setDevis(r?.devis ?? null);
+      setDevisErreur(r?.erreur ?? '');
+      setDevisRecu(cleDevis);
+    }, 500);
+    return () => { courant = false; clearTimeout(attente); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [avecDevis, hydrated, cleDevis, isClient]);
 
   useEffect(() => {
     if (hydrated && items.length === 0 && status === 'idle') {
@@ -431,23 +478,11 @@ const Checkout: React.FC = () => {
 
       // 1) Créer la commande CÔTÉ SERVEUR. Le serveur vérifie la session,
       //    applique les rabais et laisse WooCommerce calculer le vrai total.
-      const demande = {
-        items: items.map((i) => ({
-          product_id: parseInt(i.product.id),
-          ...(i.variation ? { variation_id: i.variation.id } : {}),
-          quantity: i.quantity,
-        })),
-        billing,
-        shipping,
-        customer_note: form.notes,
-        couponCode: coupon?.code ?? null,
-        giftCardNumber: giftCard?.number ?? null,
-        pickup: isPickup,
-      };
+      const demande = { ...panierEnvoye, billing, shipping, customer_note: form.notes };
       const cle = JSON.stringify(demande);
-      const finirGratuite = async (id: number, applique: number) => {
-        const fin = await finirCommandeGratuite(id);
-        enAttenteRef.current = fin.etat === 'incertaine' ? { orderId: id, giftApplied: applique, cle } : null;
+      const finirGratuite = async (id: number, applique: number, preuve?: string) => {
+        const fin = await finirCommandeGratuite(id, fetch, preuve);
+        enAttenteRef.current = fin.etat === 'incertaine' ? { orderId: id, giftApplied: applique, cle, preuve } : null;
         if (fin.etat !== 'payee') throw new Error(fin.erreur);
         clearCart();
         setOrderInfo({ orderId: id, total: 0, giftApplied: applique, pickup: isPickup });
@@ -455,16 +490,19 @@ const Checkout: React.FC = () => {
       };
       // Le dernier essai est resté sans réponse : la carte-cadeau l'a peut-être déjà payé.
       const attente = memeEssai(enAttenteRef.current, cle);
-      if (attente) return await finirGratuite(attente.orderId, attente.giftApplied);
+      if (attente) return await finirGratuite(attente.orderId, attente.giftApplied, attente.preuve);
 
       const res = await fetch('/api/checkout/create-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...demande, accessToken }),
+        // Le total montré : NEO Hub refuse de créer la commande si le vrai est différent.
+        body: JSON.stringify({ ...demande, accessToken, totalVuCents: Math.round(total * 100) }),
       });
 
       const order = await res.json();
       if (!res.ok) {
+        // Total différent : on montre le vrai, et la cliente confirme de nouveau.
+        if (order.devis && cleDevisRef.current === cleDevis) setDevis(order.devis);
         throw new Error(order.error || `Erreur ${res.status}`);
       }
 
@@ -472,10 +510,18 @@ const Checkout: React.FC = () => {
       const authoritativeTotal: number = Number.isFinite(order.total) ? order.total : total;
       const serverGiftApplied: number = Number(order.giftCardApplied) || 0;
 
-      // 2a) Commande ENTIÈREMENT couverte par la carte-cadeau → aucun paiement
+      // Commande de NEO Hub dont la carte-cadeau couvre moins que prévu : on montre le vrai montant.
+      const preuve: string | undefined = order.preuve;
+      if (preuve && giftCard && authoritativeTotal > totalToPay + 0.005) {
+        setGiftCard({ ...giftCard, balance: serverGiftApplied });
+        setDevis((d) => d && { ...d, carte_cents: Math.round(serverGiftApplied * 100), a_payer_cents: Math.round(authoritativeTotal * 100) });
+        throw new Error(`Le solde de ta carte-cadeau a changé : il reste ${authoritativeTotal.toFixed(2)} $ à payer par carte bancaire. Vérifie le total, puis confirme de nouveau.`);
+      }
+
+      // 2a) Commande ENTIÈREMENT couverte par la carte-cadeau (ou, dans NEO Hub, par un code) → aucun paiement
       //     Moneris : le serveur débite la carte et marque la commande payée.
-      if (giftCard && authoritativeTotal <= 0.005) {
-        return await finirGratuite(orderId, serverGiftApplied);
+      if ((giftCard || preuve) && authoritativeTotal <= 0.005) {
+        return await finirGratuite(orderId, serverGiftApplied, preuve);
       }
 
       // Le client estimait 0 $ à payer (formulaire de carte masqué) mais le total
@@ -506,6 +552,7 @@ const Checkout: React.FC = () => {
       if (provider === 'helcim') {
         const result = await payWithHelcim({
           orderId,
+          preuve,
           onConfirming: () => { setConfirming(true); window.scrollTo({ top: 0, behavior: 'auto' }); },
         }).finally(() => setConfirming(false));
         if (result.approved === false) throw new Error(result.error);
@@ -752,6 +799,9 @@ const Checkout: React.FC = () => {
 
                 {/* Carte-cadeau (paiement) */}
                 <div className="border-t border-gray-100 pt-4 mb-4">
+                  {giftCard && giftCardDiscount > 0 && (
+                    <p className="text-xs text-gray-600 mb-2">Le rabais client ne s’applique pas à une carte-cadeau payée avec une autre carte-cadeau.</p>
+                  )}
                   {giftCard ? (
                     <div className="flex items-center justify-between bg-green-50 border border-green-200 rounded-xl px-3 py-2.5">
                       <div className="min-w-0">
@@ -799,44 +849,46 @@ const Checkout: React.FC = () => {
                 <div className="border-t border-gray-100 pt-4 flex flex-col gap-2 text-sm text-gray-600">
                   <div className="flex justify-between">
                     <span>Sous-total</span>
-                    <span className="font-medium text-gray-900">{subtotal.toFixed(2)} $</span>
+                    <span className="font-medium text-gray-900">{vu.sousTotal.toFixed(2)} $</span>
                   </div>
-                  {isClient && clientDiscount > 0 && (
+                  {isClient && vu.rabaisClient > 0 && (
                     <div className="flex justify-between text-neo">
                       <span className="font-medium">Rabais client (−13 %)</span>
-                      <span className="font-medium">-{clientDiscount.toFixed(2)} $</span>
+                      <span className="font-medium">-{vu.rabaisClient.toFixed(2)} $</span>
                     </div>
                   )}
-                  {isClient && giftCardDiscount > 0 && (
+                  {isClient && vu.rabaisCarte > 0 && (
                     <div className="flex justify-between text-neo">
                       <span className="font-medium">Rabais carte-cadeau client</span>
-                      <span className="font-medium">-{giftCardDiscount.toFixed(2)} $</span>
+                      <span className="font-medium">-{vu.rabaisCarte.toFixed(2)} $</span>
                     </div>
                   )}
-                  {coupon && couponDiscount > 0 && (
+                  {coupon && vu.rabaisCode > 0 && (
                     <div className="flex justify-between text-green-600">
                       <span>Rabais ({coupon.code})</span>
-                      <span className="font-medium">-{couponDiscount.toFixed(2)} $</span>
+                      <span className="font-medium">-{vu.rabaisCode.toFixed(2)} $</span>
                     </div>
                   )}
-                  {promoDiscount > 0 && (
+                  {vu.promo > 0 && (
                     <div className="flex justify-between text-neo">
                       <span className="font-medium">Promo : 2e produit à -50 %</span>
-                      <span className="font-medium">-{promoDiscount.toFixed(2)} $</span>
+                      <span className="font-medium">-{vu.promo.toFixed(2)} $</span>
                     </div>
                   )}
                   <div className="flex justify-between">
                     <span>{isPickup ? PICKUP_SHIPPING_TITLE : 'Livraison'}</span>
-                    {shippingFee > 0 ? (
-                      <span className="font-medium text-gray-900">{shippingFee.toFixed(2)} $</span>
+                    {vu.livraison > 0 ? (
+                      <span className="font-medium text-gray-900">{vu.livraison.toFixed(2)} $</span>
                     ) : (
                       <span className="font-bold text-neo">Gratuite</span>
                     )}
                   </div>
-                  <div className="flex justify-between">
-                    <span>TPS + TVQ</span>
-                    <span className="font-medium text-gray-900">{taxes.toFixed(2)} $</span>
-                  </div>
+                  {vu.taxes.map((t) => (
+                    <div key={t.nom} className="flex justify-between">
+                      <span>{t.nom}</span>
+                      <span className="font-medium text-gray-900">{t.montant.toFixed(2)} $</span>
+                    </div>
+                  ))}
                   {giftCard && giftApplied > 0 && (
                     <>
                       <div className="flex justify-between text-gray-500 border-t border-gray-100 pt-2 mt-1">
@@ -855,13 +907,17 @@ const Checkout: React.FC = () => {
                   </div>
                 </div>
 
+                {devisErreur && <p role="alert" className="mt-4 text-sm text-amber-700">{devisErreur}</p>}
+
                 <button
                   type="submit"
-                  disabled={status === 'loading'}
+                  disabled={status === 'loading' || attendPrix}
                   className="mt-6 w-full bg-neo text-white font-bold py-4 rounded-xl flex items-center justify-center gap-2 hover:bg-neo-600 transition-colors shadow-lg shadow-neo/20 disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {status === 'loading'
                     ? <><Loader2 size={20} className="animate-spin" /> Traitement…</>
+                    : attendPrix
+                      ? <><Loader2 size={20} className="animate-spin" /> Calcul du total…</>
                     : cardFormNeeded
                       ? <><Lock size={18} /> Confirmer et payer</>
                       : <><Gift size={18} /> Confirmer la commande</>

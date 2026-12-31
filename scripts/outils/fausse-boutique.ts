@@ -163,7 +163,7 @@ export function installerFausseBoutique() {
       const r = b.hub[corps.op];
       const rendu = typeof r === 'function' ? r(corps) : r ?? {};
       if (rendu === 'panne') throw new TypeError('Failed to fetch');
-      return json({ ok: true, ...rendu });
+      return json({ ok: true, ...rendu }, rendu.motif === 'invalide' ? 400 : 200); // comme le Hub
     }
     if (u.host !== 'wc.test') throw new Error(`Appel réseau interdit : ${u.host}`);
     if (u.pathname.includes('pw-gift-cards')) {

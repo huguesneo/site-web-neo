@@ -3,6 +3,8 @@ import { addOrderNote } from '../../../../lib/order-notes';
 import { reprendreCommandePayee } from '../../../../lib/boutique/paiement';
 import { finalizePaidOrder, readOrder } from '../../../../lib/payments/finalize';
 import { getHelcim, HelcimError, isApproved, orderIdFromInvoice, txCents, verifyWebhookSignature } from '../../../../lib/helcim/server';
+import { numeroDuHub } from '../../../../lib/boutique/commandes';
+import { webhookHub } from '../../../../lib/boutique/helcim-hub';
 import { isPaidOrder, transactionMismatch } from '../../../../lib/helcim/order';
 
 /**
@@ -37,6 +39,9 @@ export async function POST(req: NextRequest) {
     const tx = await getHelcim().getCardTransaction(String(event.id));
     orderId = orderIdFromInvoice(tx.invoiceNumber);
     if (!orderId || !isApproved(tx)) return NextResponse.json({ received: true, ignored: true });
+
+    const duHub = numeroDuHub(orderId);
+    if (duHub) return await webhookHub(duHub, tx);
 
     await new Promise((r) => setTimeout(r, Number(process.env.HELCIM_WEBHOOK_GRACE_MS ?? 6000)));
     const order = await readOrder(orderId);

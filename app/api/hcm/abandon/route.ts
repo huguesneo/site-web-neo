@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cancelOrderWithNote } from '../../../../lib/order-notes';
 import { readOrder } from '../../../../lib/payments/finalize';
+import { numeroDuHub } from '../../../../lib/boutique/commandes';
+import { abandonnerHub } from '../../../../lib/boutique/helcim-hub';
 import { HELCIM_META, isPaidOrder, readMeta } from '../../../../lib/helcim/order';
 
 /**
@@ -17,6 +19,8 @@ export async function POST(req: NextRequest) {
   try { body = await req.json(); } catch { return NextResponse.json({ cancelled: false }, { status: 400 }); }
   const { orderId, checkoutToken } = body;
   if (!orderId) return NextResponse.json({ cancelled: false }, { status: 400 });
+  const duHub = numeroDuHub(orderId);
+  if (duHub) return abandonnerHub(duHub, checkoutToken);
   const order = await readOrder(orderId);
   if (!order) return NextResponse.json({ cancelled: false });
   // Paiement déjà appliqué (ex. par le webhook) : le front affiche le succès.

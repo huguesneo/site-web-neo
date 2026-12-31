@@ -12,32 +12,35 @@ const DELAI_MS = 8_000;
 
 export const caisseActive = () => process.env.BOUTIQUE_CARTES === 'hub';
 
-export type Refus = { type: 'refus'; motif: string; erreur: string };
+/** `statut` : le statut HTTP voulu par le Hub. `devis` : le nouveau prix, quand le total a changé. */
+export type Refus = { type: 'refus'; motif: string; erreur: string; statut?: number; devis?: object };
 export type Panne = { type: 'panne' };
 export type Issue<T> = ({ type: 'ok' } & T) | Refus | Panne;
 
-async function appeler<T>(op: string, corps: object, complete: (r: T) => boolean = () => true): Promise<Issue<T>> {
+/** Un appel à NEO Hub. BOUTIQUE_HUB_URL pointe sur boutique-site ; les autres fonctions sont ses voisines. */
+export async function appeler<T>(op: string, corps: object, complete: (r: T) => boolean = () => true, vers: { fonction: string; delai: number; refus400?: boolean } = { fonction: 'boutique-caisse', delai: DELAI_MS }): Promise<Issue<T>> {
   try {
     const [url, cle] = [process.env.BOUTIQUE_HUB_URL, process.env.BOUTIQUE_CLE_SITE];
     if (!url || !cle) throw new Error('Variables BOUTIQUE_HUB_URL et BOUTIQUE_CLE_SITE manquantes');
-    // BOUTIQUE_HUB_URL pointe sur boutique-site ; la caisse est sa voisine.
-    const res = await fetch(String(new URL('boutique-caisse', url)), {
+    const res = await fetch(String(new URL(vers.fonction, url)), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-boutique-cle': cle },
       body: JSON.stringify({ op, ...corps }),
-      signal: AbortSignal.timeout(DELAI_MS),
+      signal: AbortSignal.timeout(vers.delai),
       cache: 'no-store',
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    // refus400 : cette fonction met la phrase d'un refus dans un 400. Tout autre statut est une panne.
+    if (!res.ok && !(vers.refus400 && res.status === 400)) throw new Error(`HTTP ${res.status}`);
     const r = await res.json();
     if (r?.ok === false && typeof r.motif === 'string') {
       if (r.motif === 'pas_en_service') throw new Error('la caisse n’est pas en service');
-      return { type: 'refus', motif: r.motif, erreur: r.erreur || 'Un problème est survenu. Réessaie dans un instant.' };
+      const { statut, devis } = r;
+      return { type: 'refus', motif: r.motif, erreur: r.erreur || 'Un problème est survenu. Réessaie dans un instant.', ...(statut ? { statut } : {}), ...(devis ? { devis } : {}) };
     }
-    if (r?.ok !== true || !complete(r)) throw new Error('réponse inattendue');
+    if (!res.ok || r?.ok !== true || !complete(r)) throw new Error('réponse inattendue');
     return { ...r, type: 'ok' };
   } catch (e) {
-    console.error(`[CAISSE] ${op} : ${e instanceof SyntaxError ? 'réponse illisible' : e instanceof Error ? e.message : 'panne'}`);
+    console.error(`[${vers.fonction}] ${op} : ${e instanceof SyntaxError ? 'réponse illisible' : e instanceof Error ? e.message : 'panne'}`);
     return { type: 'panne' };
   }
 }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { commandesDuCompte, modeCommandes } from '../../../../lib/boutique/commandes';
 
 /**
  * Route serveur — liste les commandes WooCommerce d'un client connecté.
@@ -64,6 +65,7 @@ interface WCOrder {
   number: string;
   status: string;
   date_created: string;
+  date_created_gmt?: string;
   total: string;
   currency: string;
   discount_total: string;
@@ -161,7 +163,13 @@ export async function POST(req: NextRequest) {
       pages.flat().filter((o) => (o?.billing?.email || '').toLowerCase() === email).map((o) => o.id),
     );
 
-    const [customerOrders, scannedIds] = await Promise.all([customerOrdersPromise, scannedIdsPromise]);
+    // Commandes créées par NEO Hub. Une liste incomplète inquiéterait plus qu'une erreur ; pendant
+    // l'essai, une panne du Hub ne dérange personne.
+    const mode = modeCommandes();
+    const [customerOrders, scannedIds, duHub] = await Promise.all([customerOrdersPromise, scannedIdsPromise, mode === 'woo' ? [] : commandesDuCompte(email)]);
+    if (!duHub && mode === 'hub') {
+      return NextResponse.json({ error: 'Impossible de récupérer vos commandes. Réessayez dans un instant.' }, { status: 502 });
+    }
 
     // Recharge les commandes invité trouvées au balayage (celles pas déjà couvertes).
     const knownIds = new Set(customerOrders.map((o) => o.id));
@@ -177,10 +185,12 @@ export async function POST(req: NextRequest) {
 
     const mine = [...customerOrders, ...guestOrders]
       .filter((o, i, arr) => arr.findIndex((x) => x.id === o.id) === i)
+      // Copie d'une commande du Hub, faite pour ClickShip : elle est déjà dans la liste.
+      .filter((o) => !(o.meta_data ?? []).some((m) => m.key === '_neo_pont'))
       .sort((a, b) => (a.date_created < b.date_created ? 1 : -1))
       .slice(0, 50);
 
-    const orders = mine.map((o) => ({
+    const deWoo = mine.map((o) => ({
       id: o.id,
       number: o.number || String(o.id),
       status: o.status,
@@ -199,6 +209,10 @@ export async function POST(req: NextRequest) {
       })),
     }));
 
+    // date_created de WooCommerce est à l'heure de Montréal, sans le dire : on trie avec l'heure UTC.
+    const quand = new Map(mine.map((o) => [o.id, Date.parse(o.date_created_gmt ? `${o.date_created_gmt}Z` : o.date_created)]));
+    const heure = (o: { id: number; dateCreated: string }) => quand.get(o.id) ?? Date.parse(o.dateCreated);
+    const orders = duHub?.length ? [...duHub, ...deWoo].sort((a, b) => heure(b) - heure(a)).slice(0, 50) : deWoo;
     return NextResponse.json({ orders });
   } catch (err) {
     return NextResponse.json(

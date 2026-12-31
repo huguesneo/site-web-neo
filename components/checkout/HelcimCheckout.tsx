@@ -16,17 +16,19 @@ async function postJson(url: string, body: unknown): Promise<{ ok: boolean; json
 
 export async function payWithHelcim(args: {
   orderId: string | number;
+  /** Rendue par create-order pour une commande de NEO Hub. */
+  preuve?: string;
   /** Appelé dès que Helcim a approuvé, avant la confirmation serveur (quelques secondes). */
   onConfirming?: () => void;
 }): Promise<{ approved: true } | { approved: false; error: string }> {
-  const { orderId, onConfirming } = args;
+  const { orderId, preuve, onConfirming } = args;
   try {
     await chargerHelcim();
   } catch {
     return { approved: false, error: 'Le module de paiement Helcim n’a pas pu se charger. Vérifie ta connexion, puis réessaie.' };
   }
 
-  const init = await postJson('/api/hcm/initialize', { orderId }).catch(() => null);
+  const init = await postJson('/api/hcm/initialize', { orderId, preuve }).catch(() => null);
   const checkoutToken = init?.json?.checkoutToken;
   if (!init?.ok || typeof checkoutToken !== 'string') {
     return { approved: false, error: String(init?.json?.error || 'Le paiement n’a pas pu être lancé. Aucun montant n’a été prélevé : réessaie dans un instant.') };

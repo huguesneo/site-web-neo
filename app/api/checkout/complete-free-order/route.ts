@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { fetchGiftCardByNumber, adjustGiftCardBalance, readGiftCardMeta, GC_META_DEBITED } from '../../../../lib/gift-card';
 import { caisseActive } from '../../../../lib/boutique/caisse';
+import { confirmerPaiement, numeroDuHub, preuveValide, statutDe } from '../../../../lib/boutique/commandes';
 import { debiterPourTout, NOTE_CARTES_EN_ATTENTE, reglerDansLeHub, reprendreCommandePayee } from '../../../../lib/boutique/paiement';
 import { addOrderNote } from '../../../../lib/order-notes';
 import { paidStatusFor } from '../../../../lib/paid-status';
@@ -32,19 +33,29 @@ function wc(path: string): string {
 }
 
 export async function POST(req: NextRequest) {
-  if (!WC_BASE || !WC_KEY || !WC_SECRET) {
-    return NextResponse.json({ error: 'Configuration WooCommerce manquante côté serveur.' }, { status: 500 });
-  }
-
   let orderId: string | number | undefined;
+  let preuve: unknown;
   try {
     const body = await req.json();
     orderId = body.orderId;
+    preuve = body.preuve;
   } catch {
     return NextResponse.json({ error: 'Requête invalide.' }, { status: 400 });
   }
   if (orderId === undefined || orderId === null || orderId === '') {
     return NextResponse.json({ error: 'Commande manquante.' }, { status: 400 });
+  }
+  const duHub = numeroDuHub(orderId);
+  if (duHub) {
+    if (!preuveValide(duHub, preuve)) return NextResponse.json({ error: 'Commande introuvable.' }, { status: 404 });
+    const r = await confirmerPaiement(duHub, { montant_cents: 0, paiement: 'Carte-cadeau ou code' });
+    if (r.type === 'ok') return NextResponse.json({ approved: true });
+    // 502 : la page redemande la même commande, la carte n'est jamais débitée deux fois.
+    if (r.type === 'panne') return NextResponse.json({ error: 'La commande n’a pas pu être confirmée pour le moment. Réessaie dans un instant.' }, { status: 502 });
+    return NextResponse.json({ error: r.erreur }, { status: statutDe(r) });
+  }
+  if (!WC_BASE || !WC_KEY || !WC_SECRET) {
+    return NextResponse.json({ error: 'Configuration WooCommerce manquante côté serveur.' }, { status: 500 });
   }
 
   const res = await fetch(wc(`/orders/${encodeURIComponent(String(orderId))}`)).catch(() => null);

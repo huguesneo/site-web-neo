@@ -32,11 +32,14 @@ export function isPaidOrder(order: WcOrder): boolean {
  * CAD, montant attendu (total − carte-cadeau) et, si présent, numéro NEO-<id>.
  * Renvoie la raison du refus, ou null si tout concorde.
  */
-export function transactionMismatch(order: WcOrder, orderId: string | number, tx: HelcimTransaction): string | null {
+export const transactionMismatch = (order: WcOrder, orderId: string | number, tx: HelcimTransaction): string | null =>
+  ecartTransaction(tx, orderId, expectedCardCents(order));
+
+/** Sans montant attendu, les mêmes contrôles sauf le montant (NEO Hub le vérifie lui-même). */
+export function ecartTransaction(tx: HelcimTransaction, orderId: string | number, attendu?: number): string | null {
   if (!isApproved(tx)) return `transaction non approuvée (${tx.status ?? '?'} / ${tx.type ?? '?'})`;
   if (String(tx.currency ?? '').toUpperCase() !== 'CAD') return `devise ${tx.currency}`;
-  const expected = expectedCardCents(order);
-  if (txCents(tx) !== expected) return `montant ${(txCents(tx) / 100).toFixed(2)} $ au lieu de ${(expected / 100).toFixed(2)} $`;
+  if (attendu !== undefined && txCents(tx) !== attendu) return `montant ${(txCents(tx) / 100).toFixed(2)} $ au lieu de ${(attendu / 100).toFixed(2)} $`;
   if (tx.invoiceNumber && orderIdFromInvoice(tx.invoiceNumber) !== String(orderId)) return `facture ${tx.invoiceNumber}`;
   return null;
 }
