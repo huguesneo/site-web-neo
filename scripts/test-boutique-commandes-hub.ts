@@ -32,6 +32,8 @@ const wooEcrit = () => b.appels.some((a) => a.chemin.startsWith('/orders'));
   const gratuite = await import('../app/api/checkout/complete-free-order/route');
   const init = await import('../app/api/hcm/initialize/route');
   const confirm = await import('../app/api/hcm/confirm/route');
+  const { preuveCommande } = await import('../lib/boutique/commandes');
+  const PREUVE = preuveCommande(10007);
   const abandon = await import('../app/api/hcm/abandon/route');
   const webhook = await import('../app/api/hcm/webhook/route');
   const comptes = await import('../app/api/account/orders/route');
@@ -76,7 +78,7 @@ const wooEcrit = () => b.appels.some((a) => a.chemin.startsWith('/orders'));
     prenom: 'Hélène', nom: 'Côté', telephone: '418-555-0100', adresse: { rue: '1 rue A', ville: 'Québec', province: 'QC', code_postal: 'G1A 1A1', pays: 'CA' }, note: 'Merci', total_vu_cents: 15315,
   }), b.caisse[0]);
   check('la clé part dans l’en-tête, vers boutique-commandes', b.entetes[0].url === 'https://hub.test/functions/v1/boutique-commandes' && b.entetes[0].cle === 'cle-du-site', b.entetes[0]);
-  check('même réponse qu’avant pour la page', memes(r.j, { orderId: 10007, total: 100, discountTotal: 5, giftCardApplied: 53.15, isClient: false }), r.j);
+  check('même réponse qu’avant pour la page', memes(r.j, { orderId: 10007, total: 100, discountTotal: 5, giftCardApplied: 53.15, isClient: false, preuve: PREUVE }), r.j);
   await creer({ pickup: true, accessToken: 'jeton' }, () => { b.cliente = true; });
   check('cueillette, et compte vérifié par le site', b.caisse[0].mode === 'cueillette' && b.caisse[0].client === true);
   await creer({ client: true, isClient: true });
@@ -117,7 +119,7 @@ const wooEcrit = () => b.appels.some((a) => a.chemin.startsWith('/orders'));
   });
   // L'interrupteur refermé ne change rien : une commande du Hub se finit dans le Hub.
   reglage();
-  const ouvrir = async (prep: () => void = () => {}) => { b.vider(); sessions = []; erreursInit = []; b.hub.ouvrir = { montant_cents: 15315, client: CLIENT }; prep(); return lire(await init.POST(requete({ orderId: 10007 }))); };
+  const ouvrir = async (prep: () => void = () => {}) => { b.vider(); sessions = []; erreursInit = []; b.hub.ouvrir = { montant_cents: 15315, client: CLIENT }; prep(); return lire(await init.POST(requete({ orderId: 10007, preuve: PREUVE }))); };
   r = await ouvrir();
   check('montant du Hub, facture NEO-10007', r.s === 200 && sessions[0].amount === 153.15 && sessions[0].invoiceRequest.invoiceNumber === 'NEO-10007' && memes(r.j, { checkoutToken: 'chk_1', amountCents: 15315 }), [r, sessions]);
   check('adresse déjà remplie', sessions[0].customerRequest?.billingAddress.street1 === '1 rue A' && sessions[0].customerRequest.billingAddress.postalCode === 'G1A 1A1' && sessions[0].customerRequest.customerCode === 'NEO-C10007', sessions[0].customerRequest);
@@ -125,15 +127,23 @@ const wooEcrit = () => b.appels.some((a) => a.chemin.startsWith('/orders'));
   r = await ouvrir(() => { erreursInit = [new h.HelcimError(400, 'adresse')]; });
   check('adresse refusée par Helcim : ouverte sans', r.s === 200 && sessions.length === 2 && !sessions[1].customerRequest);
   r = await ouvrir(() => { erreursInit = [new h.HelcimError(500, 'x')]; });
-  check('Helcim en panne : la commande est libérée', r.s === 502 && b.ops().join() === 'ouvrir,annuler', [r, b.ops()]);
+  check('Helcim en panne : la commande est libérée', r.s === 502 && b.ops().join() === 'ouvrir,annuler' && !('jeton' in b.caisse[1]), [r, b.ops()]);
   r = await ouvrir(() => { b.hub.session = refus('annulee', 409, 'Annulée.'); });
   check('commande annulée entre-temps : la fenêtre ne s’ouvre pas', r.s === 409 && !r.j.checkoutToken, r);
   r = await ouvrir(() => { b.hub.session = 'panne'; });
   check('secret pas gardé : la fenêtre ne s’ouvre pas', r.s === 502 && !r.j.checkoutToken, r);
+  check('le secret a peut-être été gardé : libérée avec son jeton', memes(b.caisse[2], { op: 'annuler', commande: 10007, jeton: 'chk_1' }), b.caisse);
   r = await ouvrir(() => { b.hub.ouvrir = refus('sous_minimum', 400, 'Moins de 0,50 $.'); });
   check('refus du Hub : rien chez Helcim', r.s === 400 && r.j.error === 'Moins de 0,50 $.' && r.j.code === 'sous_minimum' && sessions.length === 0, r);
   r = await ouvrir(() => { b.hub.ouvrir = 'panne'; });
   check('Hub en panne : rien chez Helcim', r.s === 502 && sessions.length === 0);
+  check('réponse perdue à l’ouverture : la carte et le code sont libérés', b.ops().join() === 'ouvrir,annuler', b.ops());
+  for (const preuve of [undefined, 'x', preuveCommande(10008)]) {
+    b.vider(); b.hub.ouvrir = { montant_cents: 15315, client: CLIENT }; sessions = [];
+    r = await lire(await init.POST(requete({ orderId: 10007, preuve })));
+    const g = await lire(await gratuite.POST(requete({ orderId: 10007, preuve })));
+    check(`sans la bonne preuve (${preuve ? 'fausse' : 'absente'}) : rien ne s’ouvre`, r.s === 404 && g.s === 404 && b.caisse.length === 0 && sessions.length === 0, [r, g]);
+  }
 
   console.log('confirmation');
   const reponse = (plus: any = {}) => ({ transactionId: '777', status: 'APPROVED', type: 'purchase', amount: '153.15', currency: 'CAD', approvalCode: 'T3', cardHolderName: 'Hélène Côté', invoiceNumber: 'NEO-10007', ...plus });
@@ -158,6 +168,9 @@ const wooEcrit = () => b.appels.some((a) => a.chemin.startsWith('/orders'));
   }
   r = await payer(undefined, undefined, () => { b.hub.paiement = { etat: 'payee', attendu_cents: 15315, secret: null }; });
   check('déjà payée : succès, rien de plus', r.j.approved === true && b.ops().join() === 'paiement');
+  let essais = 0;
+  r = await payer(undefined, undefined, () => { essais = 0; b.hub.confirmer = () => (essais++ ? { deja: true } : 'panne'); });
+  check('réponse perdue : redemandée une fois, succès', r.j.approved === true && essais === 2, [r, essais]);
   r = await payer(undefined, undefined, () => { b.hub.confirmer = 'panne'; });
   check('Hub en panne après le paiement : ne pas repayer', r.s === 502 && r.j.approved === false && /avant de réessayer/.test(r.j.error), r);
   r = await payer(undefined, undefined, () => { b.hub.paiement = refus('commande_introuvable', 404, 'Commande introuvable.'); });
@@ -192,13 +205,18 @@ const wooEcrit = () => b.appels.some((a) => a.chemin.startsWith('/orders'));
   check('autre devise : ignorée', b.caisse.length === 0);
 
   console.log('carte-cadeau qui paie tout');
-  const finirGratuite = async (rendu: any) => { b.vider(); b.hub.confirmer = rendu; return lire(await gratuite.POST(requete({ orderId: 10007 }))); };
+  const finirGratuite = async (rendu: any) => { b.vider(); b.hub.confirmer = rendu; return lire(await gratuite.POST(requete({ orderId: 10007, preuve: PREUVE }))); };
   r = await finirGratuite({ deja: false });
-  check('confirmée sans Helcim', r.j.approved === true && memes(b.caisse, [{ op: 'confirmer', commande: 10007, montant_cents: 0, paiement: 'Carte-cadeau' }]) && b.appels.length === 0, b.caisse);
+  check('confirmée sans Helcim', r.j.approved === true && memes(b.caisse, [{ op: 'confirmer', commande: 10007, montant_cents: 0, paiement: 'Carte-cadeau ou code' }]) && b.appels.length === 0, b.caisse);
   r = await finirGratuite(refus('pas_couverte', 400, 'Pas couverte.'));
   check('pas couverte : refusée', r.s === 400 && r.j.error === 'Pas couverte.');
   r = await finirGratuite('panne');
   check('panne : à redemander', r.s === 502);
+
+  for (const k of ['WC_URL', 'WC_KEY', 'WC_SECRET']) delete process.env[k];
+  r = await ouvrir();
+  check('WordPress débranché : on peut encore payer', r.s === 200, r);
+  Object.assign(process.env, VARIABLES);
 
   console.log('numéros');
   b.vider(); b.poser({ id: 9999, payment_method: 'helcim', total: '20.00' });
@@ -222,6 +240,9 @@ const wooEcrit = () => b.appels.some((a) => a.chemin.startsWith('/orders'));
   check('les deux ensemble, sans la copie faite pour ClickShip', memes(r.j.orders.map((o: any) => o.number), ['10007', '8000']), r.j);
   check('même forme pour la page', memes({ ...r.j.orders[0], items: r.j.orders[0].items.map((i: any) => [i.name, i.quantity, i.total]) }, { id: 10007, number: '10007', status: 'completed', dateCreated: '2027-01-05T15:00:00Z', total: 153.15, currency: 'CAD', discountTotal: 5, shippingTotal: 15, tracking: { provider: 'Purolator', number: 'P1' }, items: [['Magnésium', 2, 66.66]] }), r.j.orders[0]);
   check('cherchées avec le courriel du compte', memes(b.caisse[0], { op: 'commandes_client', courriel: 'cliente@exemple.test' }), b.caisse);
+  // 10 h 30 à Montréal = 15 h 30 UTC : après celle du Hub, même si « 10:30 » semble avant.
+  r = await mes(() => { b.poser({ id: 8001, number: '8001', status: 'processing', date_created: '2027-01-05T10:30:00', date_created_gmt: '2027-01-05T15:30:00', billing: { email: 'cliente@exemple.test' } }); });
+  check('triées à la vraie heure', memes(r.j.orders.map((o: any) => o.number), ['8001', '10007', '8000']), r.j.orders?.map((o: any) => o.number));
   r = await mes(() => { b.hub.commandes_client = 'panne'; });
   check('Hub en panne : une erreur, jamais une liste incomplète', r.s === 502, r);
   reglage();

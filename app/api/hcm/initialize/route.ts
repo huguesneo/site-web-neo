@@ -3,7 +3,7 @@ import { getAuthoritativeOrder, prepareGiftCard } from '../../../../lib/payments
 import { cardAmountCents } from '../../../../lib/payments/amounts';
 import { readGiftCardMeta } from '../../../../lib/gift-card';
 import { ouvrirSession } from '../../../../lib/helcim/session';
-import { numeroDuHub } from '../../../../lib/boutique/commandes';
+import { numeroDuHub, preuveValide } from '../../../../lib/boutique/commandes';
 import { initialiserHub } from '../../../../lib/boutique/helcim-hub';
 import { HELCIM_META, readMeta, writeMeta } from '../../../../lib/helcim/order';
 
@@ -17,17 +17,17 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
-  if (!process.env.WC_URL || !process.env.WC_KEY || !process.env.WC_SECRET) {
-    return NextResponse.json({ error: 'Configuration WooCommerce manquante côté serveur.' }, { status: 500 });
-  }
-  let body: { orderId?: string | number };
+  let body: { orderId?: string | number; preuve?: string };
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'Requête invalide.' }, { status: 400 }); }
   const { orderId } = body;
   if (orderId === undefined || orderId === null || orderId === '') {
     return NextResponse.json({ error: 'Commande manquante.' }, { status: 400 });
   }
   const duHub = numeroDuHub(orderId);
-  if (duHub) return initialiserHub(duHub);
+  if (duHub) return preuveValide(duHub, body.preuve) ? initialiserHub(duHub) : NextResponse.json({ error: 'Commande introuvable.' }, { status: 404 });
+  if (!process.env.WC_URL || !process.env.WC_KEY || !process.env.WC_SECRET) {
+    return NextResponse.json({ error: 'Configuration WooCommerce manquante côté serveur.' }, { status: 500 });
+  }
 
   let totalCents: number;
   let order;

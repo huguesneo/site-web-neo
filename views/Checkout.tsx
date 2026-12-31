@@ -174,6 +174,8 @@ const Checkout: React.FC = () => {
   const [avecDevis, setAvecDevis] = useState(false);
   const [devis, setDevis] = useState<Devis | null>(null);
   const [devisErreur, setDevisErreur] = useState('');
+  // Le panier dont la réponse est arrivée : le bouton attend le vrai prix avant de laisser payer.
+  const [devisRecu, setDevisRecu] = useState('');
   useEffect(() => {
     let mounted = true;
     fetch('/api/checkout/provider', { cache: 'no-store' })
@@ -229,6 +231,9 @@ const Checkout: React.FC = () => {
   };
   // Redemandé à chaque changement qui touche le prix, une fois la frappe finie.
   const cleDevis = JSON.stringify({ ...panierEnvoye, billing: { email: form.email.trim(), state: form.province } });
+  const cleDevisRef = useRef(cleDevis);
+  cleDevisRef.current = cleDevis;
+  const attendPrix = avecDevis && devisRecu !== cleDevis;
   useEffect(() => {
     if (!avecDevis || !hydrated || items.length === 0 || status === 'success') return;
     let courant = true;
@@ -242,6 +247,7 @@ const Checkout: React.FC = () => {
       if (!courant) return;
       setDevis(r?.devis ?? null);
       setDevisErreur(r?.erreur ?? '');
+      setDevisRecu(cleDevis);
     }, 500);
     return () => { courant = false; clearTimeout(attente); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -472,9 +478,9 @@ const Checkout: React.FC = () => {
       //    applique les rabais et laisse WooCommerce calculer le vrai total.
       const demande = { ...panierEnvoye, billing, shipping, customer_note: form.notes };
       const cle = JSON.stringify(demande);
-      const finirGratuite = async (id: number, applique: number) => {
-        const fin = await finirCommandeGratuite(id);
-        enAttenteRef.current = fin.etat === 'incertaine' ? { orderId: id, giftApplied: applique, cle } : null;
+      const finirGratuite = async (id: number, applique: number, preuve?: string) => {
+        const fin = await finirCommandeGratuite(id, fetch, preuve);
+        enAttenteRef.current = fin.etat === 'incertaine' ? { orderId: id, giftApplied: applique, cle, preuve } : null;
         if (fin.etat !== 'payee') throw new Error(fin.erreur);
         clearCart();
         setOrderInfo({ orderId: id, total: 0, giftApplied: applique, pickup: isPickup });
@@ -482,7 +488,7 @@ const Checkout: React.FC = () => {
       };
       // Le dernier essai est resté sans réponse : la carte-cadeau l'a peut-être déjà payé.
       const attente = memeEssai(enAttenteRef.current, cle);
-      if (attente) return await finirGratuite(attente.orderId, attente.giftApplied);
+      if (attente) return await finirGratuite(attente.orderId, attente.giftApplied, attente.preuve);
 
       const res = await fetch('/api/checkout/create-order', {
         method: 'POST',
@@ -494,7 +500,7 @@ const Checkout: React.FC = () => {
       const order = await res.json();
       if (!res.ok) {
         // Total différent : on montre le vrai, et la cliente confirme de nouveau.
-        if (order.devis) setDevis(order.devis);
+        if (order.devis && cleDevisRef.current === cleDevis) setDevis(order.devis);
         throw new Error(order.error || `Erreur ${res.status}`);
       }
 
@@ -502,10 +508,18 @@ const Checkout: React.FC = () => {
       const authoritativeTotal: number = Number.isFinite(order.total) ? order.total : total;
       const serverGiftApplied: number = Number(order.giftCardApplied) || 0;
 
-      // 2a) Commande ENTIÈREMENT couverte par la carte-cadeau → aucun paiement
+      // Commande de NEO Hub dont la carte-cadeau couvre moins que prévu : on montre le vrai montant.
+      const preuve: string | undefined = order.preuve;
+      if (preuve && giftCard && authoritativeTotal > totalToPay + 0.005) {
+        setGiftCard({ ...giftCard, balance: serverGiftApplied });
+        setDevis((d) => d && { ...d, carte_cents: Math.round(serverGiftApplied * 100), a_payer_cents: Math.round(authoritativeTotal * 100) });
+        throw new Error(`Le solde de ta carte-cadeau a changé : il reste ${authoritativeTotal.toFixed(2)} $ à payer par carte bancaire. Vérifie le total, puis confirme de nouveau.`);
+      }
+
+      // 2a) Commande ENTIÈREMENT couverte par la carte-cadeau (ou, dans NEO Hub, par un code) → aucun paiement
       //     Moneris : le serveur débite la carte et marque la commande payée.
-      if (giftCard && authoritativeTotal <= 0.005) {
-        return await finirGratuite(orderId, serverGiftApplied);
+      if ((giftCard || preuve) && authoritativeTotal <= 0.005) {
+        return await finirGratuite(orderId, serverGiftApplied, preuve);
       }
 
       // Le client estimait 0 $ à payer (formulaire de carte masqué) mais le total
@@ -536,6 +550,7 @@ const Checkout: React.FC = () => {
       if (provider === 'helcim') {
         const result = await payWithHelcim({
           orderId,
+          preuve,
           onConfirming: () => { setConfirming(true); window.scrollTo({ top: 0, behavior: 'auto' }); },
         }).finally(() => setConfirming(false));
         if (result.approved === false) throw new Error(result.error);
@@ -891,11 +906,13 @@ const Checkout: React.FC = () => {
 
                 <button
                   type="submit"
-                  disabled={status === 'loading'}
+                  disabled={status === 'loading' || attendPrix}
                   className="mt-6 w-full bg-neo text-white font-bold py-4 rounded-xl flex items-center justify-center gap-2 hover:bg-neo-600 transition-colors shadow-lg shadow-neo/20 disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {status === 'loading'
                     ? <><Loader2 size={20} className="animate-spin" /> Traitement…</>
+                    : attendPrix
+                      ? <><Loader2 size={20} className="animate-spin" /> Calcul du total…</>
                     : cardFormNeeded
                       ? <><Lock size={18} /> Confirmer et payer</>
                       : <><Gift size={18} /> Confirmer la commande</>

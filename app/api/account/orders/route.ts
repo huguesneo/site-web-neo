@@ -65,6 +65,7 @@ interface WCOrder {
   number: string;
   status: string;
   date_created: string;
+  date_created_gmt?: string;
   total: string;
   currency: string;
   discount_total: string;
@@ -208,7 +209,10 @@ export async function POST(req: NextRequest) {
       })),
     }));
 
-    const orders = [...(duHub ?? []), ...deWoo].sort((a, b) => Date.parse(b.dateCreated) - Date.parse(a.dateCreated)).slice(0, 50);
+    // date_created de WooCommerce est à l'heure de Montréal, sans le dire : on trie avec l'heure UTC.
+    const quand = new Map(mine.map((o) => [o.id, Date.parse(o.date_created_gmt ? `${o.date_created_gmt}Z` : o.date_created)]));
+    const heure = (o: { id: number; dateCreated: string }) => quand.get(o.id) ?? Date.parse(o.dateCreated);
+    const orders = duHub?.length ? [...duHub, ...deWoo].sort((a, b) => heure(b) - heure(a)).slice(0, 50) : deWoo;
     return NextResponse.json({ orders });
   } catch (err) {
     return NextResponse.json(

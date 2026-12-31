@@ -11,10 +11,15 @@ export const PAS_CONFIRME = 'Le paiement n’a pas pu être confirmé à cause d
 
 export async function initialiserHub(commande: number) {
   const o = await ouvrirPaiement(commande);
-  if (o.type === 'panne') return NextResponse.json({ error: PAS_LANCE }, { status: 502 });
+  if (o.type === 'panne') {
+    await annulerCommande(commande); // la réponse s'est peut-être perdue après la réservation
+    return NextResponse.json({ error: PAS_LANCE }, { status: 502 });
+  }
   if (o.type === 'refus') return NextResponse.json({ error: o.erreur, code: o.motif }, { status: statutDe(o) });
+  let jeton: string | undefined;
   try {
     const s = await ouvrirSession(commande, o.montant_cents, facturationDe(o.client));
+    jeton = s.checkoutToken;
     // Sans le secret dans le Hub, on ne pourrait pas confirmer : la fenêtre ne s'ouvre pas.
     const garde = await garderSession(commande, s.checkoutToken, s.secretToken);
     if (garde.type === 'refus') return NextResponse.json({ error: garde.erreur }, { status: statutDe(garde) });
@@ -22,7 +27,7 @@ export async function initialiserHub(commande: number) {
     return NextResponse.json({ checkoutToken: s.checkoutToken, amountCents: o.montant_cents });
   } catch (e) {
     console.error(`[HELCIM] Ouverture du paiement échouée — commande #${commande} —`, e instanceof Error ? e.message : e);
-    await annulerCommande(commande); // libère la carte-cadeau et le code pour le prochain essai
+    await annulerCommande(commande, jeton); // libère la carte-cadeau et le code pour le prochain essai
     return NextResponse.json({ error: PAS_LANCE }, { status: 502 });
   }
 }

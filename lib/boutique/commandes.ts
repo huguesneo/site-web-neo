@@ -8,10 +8,11 @@
  * Le Hub calcule tout : il reçoit des numéros de produits et des quantités, jamais un prix.
  * Une panne se dit à la cliente ; on ne se rabat jamais sur WordPress.
  */
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { appeler, type Issue, type Refus } from './caisse';
 import { resolveProvider } from '../payments/provider';
 
-const DELAI_MS = 15_000;
+const DELAI_MS = 10_000;
 
 export const modeCommandes = (): 'woo' | 'essai' | 'hub' => {
   const v = (process.env.BOUTIQUE_COMMANDES ?? '').trim();
@@ -31,6 +32,17 @@ export function versLeHub(courriel: unknown): boolean {
 export function numeroDuHub(orderId: unknown): number | null {
   const n = /^\d{1,9}$/.test(String(orderId ?? '')) ? Number(orderId) : 0;
   return n >= 10000 ? n : null;
+}
+
+/**
+ * Rendue à la création et exigée pour payer : les numéros se suivent, donc sans elle n'importe qui
+ * pourrait ouvrir (puis annuler) la commande d'une autre et voir son adresse chez Helcim.
+ */
+export const preuveCommande = (commande: number) =>
+  createHmac('sha256', process.env.BOUTIQUE_CLE_SITE || '').update(`commande:${commande}`).digest('hex').slice(0, 32);
+export function preuveValide(commande: number, preuve: unknown): boolean {
+  const [a, b] = [Buffer.from(preuveCommande(commande)), Buffer.from(String(preuve ?? ''))];
+  return !!process.env.BOUTIQUE_CLE_SITE && a.length === b.length && timingSafeEqual(a, b);
 }
 
 const demander = <T>(op: string, corps: object, complete?: (r: T) => boolean): Promise<Issue<T>> =>
@@ -102,7 +114,7 @@ export async function creerDansLeHub(d: DemandeSite, client: boolean): Promise<{
     return { statut: 502, corps: { error: 'Ta commande n’a pas pu être créée à cause d’une erreur de notre côté. Rien n’a été payé. Réessaie dans un instant, ou écris-nous à info@neoperformance.ca.' } };
   }
   if (r.type === 'refus') return { statut: statutDe(r), corps: { error: r.erreur, ...(r.devis ? { devis: r.devis } : {}) } };
-  return { statut: 200, corps: { orderId: r.commande, total: r.a_payer_cents / 100, discountTotal: r.rabais_cents / 100, giftCardApplied: r.carte_cents / 100, isClient: client } };
+  return { statut: 200, corps: { orderId: r.commande, total: r.a_payer_cents / 100, discountTotal: r.rabais_cents / 100, giftCardApplied: r.carte_cents / 100, isClient: client, preuve: preuveCommande(r.commande) } };
 }
 
 /** Le statut HTTP choisi par le Hub pour un refus. */
@@ -115,9 +127,12 @@ export const ouvrirPaiement = (commande: number) =>
 export const garderSession = (commande: number, jeton: string, secret: string) => demander<object>('session', { commande, jeton, secret });
 export const lirePaiement = (commande: number) =>
   demander<{ etat: string; attendu_cents: number; secret: string | null }>('paiement', { commande }, (r) => typeof r.etat === 'string');
-/** Marque la commande payée. Peut être refait sans danger : le Hub ne confirme qu'une fois. */
-export const confirmerPaiement = (commande: number, p: { montant_cents: number; transaction?: string; paiement: string }) =>
-  demander<{ deja: boolean }>('confirmer', { commande, ...p });
+/** Marque la commande payée. Redemandé une fois si la réponse se perd : le Hub ne confirme qu'une fois. */
+export async function confirmerPaiement(commande: number, p: { montant_cents: number; transaction?: string; paiement: string }) {
+  const essai = () => demander<{ deja: boolean }>('confirmer', { commande, ...p });
+  const r = await essai();
+  return r.type === 'panne' ? essai() : r;
+}
 export const annulerCommande = (commande: number, jeton?: string) =>
   demander<{ annulee: boolean; payee: boolean }>('annuler', { commande, ...(jeton ? { jeton } : {}) });
 
