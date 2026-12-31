@@ -18,7 +18,7 @@ export type Panne = { type: 'panne' };
 export type Issue<T> = ({ type: 'ok' } & T) | Refus | Panne;
 
 /** Un appel à NEO Hub. BOUTIQUE_HUB_URL pointe sur boutique-site ; les autres fonctions sont ses voisines. */
-export async function appeler<T>(op: string, corps: object, complete: (r: T) => boolean = () => true, vers = { fonction: 'boutique-caisse', delai: DELAI_MS }): Promise<Issue<T>> {
+export async function appeler<T>(op: string, corps: object, complete: (r: T) => boolean = () => true, vers: { fonction: string; delai: number; refus400?: boolean } = { fonction: 'boutique-caisse', delai: DELAI_MS }): Promise<Issue<T>> {
   try {
     const [url, cle] = [process.env.BOUTIQUE_HUB_URL, process.env.BOUTIQUE_CLE_SITE];
     if (!url || !cle) throw new Error('Variables BOUTIQUE_HUB_URL et BOUTIQUE_CLE_SITE manquantes');
@@ -29,8 +29,8 @@ export async function appeler<T>(op: string, corps: object, complete: (r: T) => 
       signal: AbortSignal.timeout(vers.delai),
       cache: 'no-store',
     });
-    // Un 400 porte la phrase du refus ; tout autre statut est une panne.
-    if (!res.ok && res.status !== 400) throw new Error(`HTTP ${res.status}`);
+    // refus400 : cette fonction met la phrase d'un refus dans un 400. Tout autre statut est une panne.
+    if (!res.ok && !(vers.refus400 && res.status === 400)) throw new Error(`HTTP ${res.status}`);
     const r = await res.json();
     if (r?.ok === false && typeof r.motif === 'string') {
       if (r.motif === 'pas_en_service') throw new Error('la caisse n’est pas en service');

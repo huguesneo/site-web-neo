@@ -85,6 +85,8 @@ const wooEcrit = () => b.appels.some((a) => a.chemin.startsWith('/orders'));
   check('total changé : le nouveau prix revient à la page', r.s === 409 && r.j.devis.total_cents === 16000 && r.j.error === 'Le prix vient de changer.' && b.ops().length === 1, r);
   r = await creer({}, () => { b.hub.creer = refus('rupture', 409, 'En rupture.'); });
   check('refus : la phrase du Hub, jamais WordPress', r.s === 409 && r.j.error === 'En rupture.' && b.appels.length === 0, r);
+  r = await creer({}, () => { b.hub.creer = refus('invalide', 400, 'Vérifie ton code postal.'); });
+  check('champ à corriger : la phrase, pas « erreur de notre côté »', r.s === 400 && r.j.error === 'Vérifie ton code postal.', r);
   r = await creer({}, () => { b.hub.creer = 'panne'; });
   check('panne : une seule demande, jamais WordPress', r.s === 502 && b.ops().length === 1 && b.appels.length === 0, r);
   r = await creer({}, () => { b.hub.creer = { ...CREEE, a_payer_cents: null }; });

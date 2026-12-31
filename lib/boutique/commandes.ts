@@ -34,7 +34,7 @@ export function numeroDuHub(orderId: unknown): number | null {
 }
 
 const demander = <T>(op: string, corps: object, complete?: (r: T) => boolean): Promise<Issue<T>> =>
-  appeler<T>(op, corps, complete, { fonction: 'boutique-commandes', delai: DELAI_MS });
+  appeler<T>(op, corps, complete, { fonction: 'boutique-commandes', delai: DELAI_MS, refus400: true });
 const cents = (...v: unknown[]) => v.every((x) => Number.isInteger(x) && (x as number) >= 0);
 
 export interface Devis {
