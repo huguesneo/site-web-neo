@@ -199,7 +199,9 @@ const Checkout: React.FC = () => {
 
   // Estimation affichée avant soumission. Le montant RÉEL facturé est celui que
   // WooCommerce recalcule côté serveur (prix réels + taxes + rabais).
-  const totalDiscount = clientDiscount + giftCardDiscount + (coupon?.discountValue ?? 0) + promoDiscount;
+  // Une carte-cadeau achetée avec une autre carte-cadeau n'a pas le rabais client (même règle côté serveur).
+  const rabaisCarte = giftCard ? 0 : giftCardDiscount;
+  const totalDiscount = clientDiscount + rabaisCarte + (coupon?.discountValue ?? 0) + promoDiscount;
   const netGoods = subtotal - totalDiscount;
   // Seuls les produits physiques sont taxables (carte-cadeau et suivis exclus).
   const digitalSubtotal = items
@@ -209,7 +211,7 @@ const Checkout: React.FC = () => {
   const taxesEstimees = taxableBase * 0.14975;
   // Ce que la page affiche : le devis de NEO Hub s'il est là, sinon l'estimation.
   const vu = devis ? montantsDuDevis(devis) : {
-    sousTotal: subtotal, rabaisCode: coupon?.discountValue ?? 0, rabaisClient: clientDiscount, rabaisCarte: giftCardDiscount,
+    sousTotal: subtotal, rabaisCode: coupon?.discountValue ?? 0, rabaisClient: clientDiscount, rabaisCarte,
     promo: promoDiscount, livraison: shippingFee, taxes: [{ nom: 'TPS + TVQ', montant: taxesEstimees }], total: netGoods + shippingFee + taxesEstimees,
   };
   const { total } = vu;
@@ -797,6 +799,9 @@ const Checkout: React.FC = () => {
 
                 {/* Carte-cadeau (paiement) */}
                 <div className="border-t border-gray-100 pt-4 mb-4">
+                  {giftCard && giftCardDiscount > 0 && (
+                    <p className="text-xs text-gray-600 mb-2">Le rabais client ne s’applique pas à une carte-cadeau payée avec une autre carte-cadeau.</p>
+                  )}
                   {giftCard ? (
                     <div className="flex items-center justify-between bg-green-50 border border-green-200 rounded-xl px-3 py-2.5">
                       <div className="min-w-0">

@@ -466,8 +466,9 @@ export async function POST(req: NextRequest) {
   // Rabais client carte-cadeau (montant fixe par variante) : clients seulement, et
   // seulement si une carte-cadeau est au panier. Calculé ICI (avant d'ajouter les rabais à
   // la commande) pour pouvoir l'arbitrer avec la promotion « 2e produit à -50 % ».
+  // Jamais sur une carte payée avec une autre carte-cadeau : on en referait sans fin.
   let gcDiscount = 0;
-  if (isClient) {
+  if (isClient && !body.giftCardNumber?.trim()) {
     const giftLines = line_items
       .filter((i) => i.product_id === GIFT_CARD_PRODUCT_ID)
       .map((i) => ({ variation_id: (i as { variation_id?: number }).variation_id, quantity: i.quantity }));

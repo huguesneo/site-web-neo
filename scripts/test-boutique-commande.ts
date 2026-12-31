@@ -127,6 +127,8 @@ const enNovembre = async <T>(f: () => Promise<T>) => {
   const metas = (i: number) => x.envoi.line_items[i].meta_data;
   check('chaque ligne de carte : laissée au Hub, avec sa valeur', memes(metas(0), [{ key: '_pw_gift_cards_created', value: 'hub' }, { key: '_neo_carte_valeur_cents', value: '36000' }]) && metas(1)[1].value === '10000' && !metas(2), x.envoi.line_items);
   check('rabais client sur les cartes : frais négatif hors taxes, comme avant', memes(x.envoi.fee_lines, [{ name: 'Rabais client carte-cadeau', total: '-120.00', tax_status: 'none' }]), x.envoi.fee_lines);
+  x = await creer({ accessToken: 'j', giftCardNumber: N, items: [{ product_id: CARTE, variation_id: V360, quantity: 1 }] }, () => { b.cliente = true; b.hub.carte_lire = carteLue(50000); b.hub.reserver = reserve(36000); });
+  check('payée avec une autre carte-cadeau : aucun rabais client', x.s === 200 && !x.envoi.fee_lines?.length && x.j.giftCardApplied === 360, { envoi: x.envoi, j: x.j });
   x = await creer({ items: [{ product_id: CARTE, variation_id: V360, quantity: 1 }], couponCode: 'rabais10' }, () => { b.hub.code_lire = regles(); });
   check('un code qui baisse le prix ne change pas la valeur de la carte', x.envoi.line_items[0].total === '324.00' && metas(0)[1].value === '36000', x.envoi.line_items);
   x = await creer({ items: [{ product_id: CARTE, variation_id: V360, quantity: 1 }] }, () => { b.bloquer = (_m, c) => (c.includes('/variations') ? 500 : undefined); });
