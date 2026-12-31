@@ -33,10 +33,16 @@ export function isPaidOrder(order: WcOrder): boolean {
  * Renvoie la raison du refus, ou null si tout concorde.
  */
 export function transactionMismatch(order: WcOrder, orderId: string | number, tx: HelcimTransaction): string | null {
+  const ecart = ecartTransaction(tx, orderId);
+  const expected = expectedCardCents(order);
+  if (!ecart && txCents(tx) !== expected) return `montant ${(txCents(tx) / 100).toFixed(2)} $ au lieu de ${(expected / 100).toFixed(2)} $`;
+  return ecart;
+}
+
+/** Les mêmes contrôles, sauf le montant. */
+export function ecartTransaction(tx: HelcimTransaction, orderId: string | number): string | null {
   if (!isApproved(tx)) return `transaction non approuvée (${tx.status ?? '?'} / ${tx.type ?? '?'})`;
   if (String(tx.currency ?? '').toUpperCase() !== 'CAD') return `devise ${tx.currency}`;
-  const expected = expectedCardCents(order);
-  if (txCents(tx) !== expected) return `montant ${(txCents(tx) / 100).toFixed(2)} $ au lieu de ${(expected / 100).toFixed(2)} $`;
   if (tx.invoiceNumber && orderIdFromInvoice(tx.invoiceNumber) !== String(orderId)) return `facture ${tx.invoiceNumber}`;
   return null;
 }

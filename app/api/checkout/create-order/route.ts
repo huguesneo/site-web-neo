@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
 import { isClientDiscountEligible, GIFT_CARD_PRODUCT_ID, giftCardClientDiscount, shippingFeeFor, SHIPPING_LABEL, NEO_ACCOMPANIMENT_WC_CATEGORY_ID } from '../../../../constants';
 import { fetchCouponByCode, priceCartLines, evaluateCoupon, emailAllowed, perUserLimitReached, releaseUnpaidCouponHolds, type PricedLine } from '../../../../lib/coupon-rules';
 import { normalizeGiftCardNumber, fetchGiftCardByNumber, isExpired, GC_META_NUMBER, GC_META_ID, GC_META_AMOUNT } from '../../../../lib/gift-card';
 import { CARTE_INTROUVABLE, caisseActive, carteLire, carteRefusee, reserver } from '../../../../lib/boutique/caisse';
 import { lireCodePromo, lireValeursCartes, masquer, MAX_CARTES, META_CODE, META_RABAIS_CLIENT, preparerLignes } from '../../../../lib/boutique/commande';
+import { creerDansLeHub, versLeHub } from '../../../../lib/boutique/commandes';
+import { verifyIsClient } from '../../../../lib/boutique/session';
 import type { Rabais } from '../../../../lib/boutique/rabais';
 import { cancelOrderWithNote, describeWcError } from '../../../../lib/order-notes';
 import { PICKUP_META_KEY, PICKUP_SHIPPING_TITLE } from '../../../../lib/pickup';
@@ -26,6 +27,9 @@ import { computeDeuxiemeA50, isPromoDeuxiemeActive, isPromoExcludedProductId, pr
  * BOUTIQUE_CARTES=hub : les cartes-cadeaux et les codes promo sont dans NEO Hub. Le site
  * calcule tous les rabais, les écrit sur les lignes (aucun coupon WooCommerce) et réserve
  * la carte et le code dans le Hub avant le paiement.
+ *
+ * BOUTIQUE_COMMANDES=hub : NEO Hub calcule et crée la commande lui-même (lib/boutique/commandes) ;
+ * rien de ce qui suit ne sert alors.
  */
 
 export const runtime = 'nodejs';
@@ -56,6 +60,8 @@ interface Body {
   /** Cueillette en clinique : aucuns frais de livraison. */
   pickup?: boolean;
   accessToken?: string | null;
+  /** Total montré à la cliente, en cents (commandes du Hub seulement). */
+  totalVuCents?: number;
 }
 
 function wc(path: string): string {
@@ -63,21 +69,6 @@ function wc(path: string): string {
   u.searchParams.set('consumer_key', WC_KEY as string);
   u.searchParams.set('consumer_secret', WC_SECRET as string);
   return u.toString();
-}
-
-/** Vérifie le jeton Supabase. Retourne true uniquement pour un vrai client connecté. */
-async function verifyIsClient(accessToken?: string | null): Promise<boolean> {
-  if (!accessToken) return false;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !anon) return false;
-  try {
-    const sb = createClient(url, anon);
-    const { data, error } = await sb.auth.getUser(accessToken);
-    return !error && !!data?.user;
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -321,6 +312,11 @@ export async function POST(req: NextRequest) {
     body = await req.json();
   } catch {
     return NextResponse.json({ error: 'Requête invalide.' }, { status: 400 });
+  }
+
+  if (versLeHub(body.billing?.email)) {
+    const { statut, corps } = await creerDansLeHub(body, await verifyIsClient(body.accessToken));
+    return NextResponse.json(corps, { status: statut });
   }
 
   // Articles : on ne garde QUE product_id (+ variation_id) + quantité (jamais de prix du client).
